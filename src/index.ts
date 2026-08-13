@@ -71,8 +71,43 @@ export { parsePciArticle } from './infrastructure/pci/article-parser.js';
 export { RawArticleArchive } from './infrastructure/storage/raw-article-archive.js';
 export { RawSyncPayloadArchive } from './infrastructure/storage/raw-sync-payload-archive.js';
 export { SafePdfDownloader } from './infrastructure/documents/safe-pdf.js';
+export { inspectOcrDependencies } from './infrastructure/documents/ocr-dependencies.js';
+export type {
+  OcrDependency,
+  OcrDependencyProbe,
+  OcrDependencyStatus,
+} from './infrastructure/documents/ocr-dependencies.js';
 export { startLocalWebServer } from './web-server.js';
 export type { LocalWebServer } from './web-server.js';
+export {
+  createDesktopConfig,
+  desktopUserDataDirectory,
+  DESKTOP_PRODUCT_NAME,
+} from './desktop/paths.js';
+export {
+  createDesktopWindowOptions,
+  isDesktopExternalUrlAllowed,
+  isDesktopNavigationAllowed,
+  startDesktopRuntime,
+} from './desktop/runtime.js';
+export type {
+  DesktopApp,
+  DesktopRuntime,
+  DesktopRuntimeDependencies,
+  DesktopServer,
+  DesktopWindow,
+  DesktopWindowOptions,
+} from './desktop/runtime.js';
+export { verifyDesktopPackage } from './desktop/package-verification.js';
+export type { DesktopPackageVerification } from './desktop/package-verification.js';
+export { smokeDesktopArtifact } from './desktop/smoke.js';
+export type { DesktopSmokeResult } from './desktop/smoke.js';
+export {
+  RELEASE_INTEGRITY_FILES,
+  RELEASE_INTEGRITY_MANIFEST,
+  renderReleaseIntegrityManifest,
+  writeReleaseIntegrityManifest,
+} from './release/integrity-manifest.js';
 export type {
   NoticeUpsertInput,
   SourceInput,

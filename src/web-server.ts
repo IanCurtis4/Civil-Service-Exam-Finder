@@ -9,6 +9,7 @@ import {
 } from './application/exam-finder-application.js';
 import { loadConfig, type AppConfig } from './config.js';
 import { AccessPolicyError } from './infrastructure/http/access-policy-client.js';
+import { inspectOcrDependencies } from './infrastructure/documents/ocr-dependencies.js';
 import { SeedPreviewError } from './infrastructure/seeds/seed-preview.js';
 
 export type LocalWebServer = {
@@ -76,6 +77,9 @@ async function route(
     }
     if (request.method === 'GET' && url.pathname === '/api/profiles') {
       return json(response, 200, app.listProfiles());
+    }
+    if (request.method === 'GET' && url.pathname === '/api/system/dependencies') {
+      return json(response, 200, await inspectOcrDependencies());
     }
     if (request.method === 'GET' && url.pathname === '/api/seeds') {
       return json(response, 200, app.listSeeds());
@@ -210,7 +214,10 @@ function html(response: ServerResponse): void {
   response.end(
     PAGE.replaceAll('__CSP_NONCE__', nonce)
       .replace('</style>', `${SEED_EDITOR_STYLE}</style>`)
-      .replace('</header>', '<button id="seedEditor">Editor de sementes</button></header>')
+      .replace(
+        '</header>',
+        '<span id="ocrStatus" role="status" aria-live="polite">Verificando OCR local…</span><button id="seedEditor">Editor de sementes</button></header>',
+      )
       .replace(
         '<aside id="detail" class="detail"></aside>',
         `${SEED_EDITOR_PANEL.replace(
@@ -221,7 +228,10 @@ function html(response: ServerResponse): void {
           `${SEED_SYNC_CONTROLS}</aside>`,
         )}<aside id="detail" class="detail"></aside>`,
       )
-      .replace('</script></body>', `${SEED_EDITOR_SCRIPT}${SEED_SYNC_SCRIPT}</script></body>`),
+      .replace(
+        '</script></body>',
+        `${SEED_EDITOR_SCRIPT}${SEED_SYNC_SCRIPT}${OCR_STATUS_SCRIPT}</script></body>`,
+      ),
   );
 }
 
@@ -452,6 +462,11 @@ authorizedSeedSyncButton.onclick=async()=>{
 $('seedProfile').onchange=()=>void refreshSeedAutomationSummary();
 seedEditorButton?.addEventListener('click',()=>setTimeout(()=>void refreshSeedAutomationSummary(),0));
 }
+`;
+
+const OCR_STATUS_SCRIPT = String.raw`
+async function loadOcrStatus(){const box=$('ocrStatus');if(!box)return;try{const response=await fetch('/api/system/dependencies'),status=await response.json();if(!response.ok)throw Error(status.error||'status indisponível');box.textContent=status.available?'OCR disponível.':'OCR indisponível — instale Poppler e Tesseract.';box.title=status.message;box.setAttribute('aria-label',status.message)}catch{box.textContent='OCR indisponível.';box.title='Não foi possível verificar Poppler e Tesseract. O catálogo continua disponível.';box.setAttribute('aria-label',box.title)}}
+void loadOcrStatus();
 `;
 
 const PAGE = String.raw`<!doctype html>

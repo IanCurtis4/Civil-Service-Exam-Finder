@@ -84,7 +84,23 @@ describe('local web server', () => {
       expect(page).toContain('Testar sem salvar');
       expect(page).toContain('Histórico e rollback');
       expect(page).toContain('Registrar autorização');
+      expect(page).toContain('id="ocrStatus"');
+      expect(page).toContain('loadOcrStatus');
+      expect(page).toContain("box.textContent=status.available?'OCR disponível.'");
+      expect(page).not.toContain('addText(box,status.message)');
       expect(page).toContain('const safeUrl=v=>');
+      await expect(
+        fetch(`${server.url}/api/system/dependencies`).then((response) => response.json()),
+      ).resolves.toEqual(
+        expect.objectContaining({
+          available: expect.any(Boolean),
+          dependencies: expect.arrayContaining([
+            expect.objectContaining({ command: 'pdftoppm', available: expect.any(Boolean) }),
+            expect.objectContaining({ command: 'tesseract', available: expect.any(Boolean) }),
+          ]),
+          message: expect.any(String),
+        }),
+      );
       const notices = (await fetch(`${server.url}/api/notices?uf=SP`).then((response) =>
         response.json(),
       )) as Array<{ id: string }>;

@@ -2,8 +2,10 @@
   "name": "civil-service-exam-finder",
   "version": "0.1.0",
   "private": true,
+  "author": "Civil Service Exam Finder contributors",
   "description": "CLI local para descobrir e catalogar concursos públicos.",
   "type": "module",
+  "main": "dist/desktop/main.js",
   "bin": {
     "exam-finder": "dist/cli.js"
   },
@@ -16,6 +18,13 @@
     "test": "vitest run",
     "cli": "tsx src/cli.ts",
     "gui": "tsx src/gui.ts",
+    "desktop:dev": "npm run build && electron .",
+    "release:manifest": "tsx src/release/integrity-manifest.ts",
+    "desktop:pack": "npm run build && npm run release:manifest && electron-builder --dir --win --x64",
+    "desktop:dist": "npm run build && npm run release:manifest && electron-builder --win portable --x64 && npm run desktop:checksum -- release && npm run desktop:verify -- release",
+    "desktop:checksum": "tsx src/desktop/checksum.ts",
+    "desktop:verify": "tsx src/desktop/package-verification.ts",
+    "desktop:smoke": "tsx src/desktop/smoke.ts",
     "test:visual:install": "playwright install chromium",
     "test:visual": "playwright test",
     "test:visual:headed": "playwright test --headed",
@@ -40,6 +49,8 @@
     "@playwright/test": "1.62.1",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.10.1",
+    "electron": "43.4.0",
+    "electron-builder": "26.15.3",
     "eslint": "9.39.1",
     "globals": "16.5.0",
     "prettier": "3.6.2",
@@ -47,5 +58,32 @@
     "typescript": "5.9.3",
     "typescript-eslint": "8.46.2",
     "vitest": "4.1.0"
+  },
+  "build": {
+    "appId": "br.com.civilserviceexamfinder.app",
+    "productName": "Civil Service Exam Finder",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**/*"
+    ],
+    "npmRebuild": true,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "CivilServiceExamFinder-${version}-win-x64.${ext}"
+    }
   }
 }

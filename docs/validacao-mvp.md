@@ -51,6 +51,24 @@ baixa candidato `matched` com documento único e autorização válida para toda
 proveniência; `uncertain`, `rejected`, bloqueios e ausência de autorização não
 disparam download.
 
+## Distribuição Windows T25
+
+O shell Electron reutiliza o servidor local e é coberto por
+`tests/desktop-runtime.test.ts`: diretório mutável sob `LOCALAPPDATA`, porta
+efêmera no loopback, instância única, política de navegação local, renderer sem
+Node e desligamento idempotente. `tests/ocr-dependencies.test.ts` confirma que
+Poppler/Tesseract são opcionais, e `tests/desktop-package-verification.test.ts`
+cobre SHA-256 e a presença do binding x64 de `better-sqlite3`.
+
+Em 13/08/2026, `npm run desktop:pack` produziu o pacote Windows x64 e
+`npm run desktop:smoke -- ".\release\win-unpacked\Civil Service Exam Finder.exe"`
+iniciou o executável sem Node externo no `PATH`, criou/migrou SQLite em
+`LOCALAPPDATA` temporário e encerrou normalmente. `npm run desktop:dist` gerou
+o executável portátil e seu checksum; `npm run desktop:verify -- release`
+confirmou ambos e o binding SQLite. A assinatura de código ainda é pendência
+obrigatória para distribuição pública, e instalação/atualização em VM Windows
+limpa continua o checklist manual de release.
+
 ## Fechamento de release T23
 
 A reprodução em instalação limpa, o smoke isolado e a checagem de artefatos

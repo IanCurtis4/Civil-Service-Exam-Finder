@@ -1,7 +1,7 @@
-# Gerado pela T23 após npm run build em instalação limpa.
-# Formato: SHA-256  caminho relativo
-a64802ed15ce9768ab547692a86aa0cab9e026e62a48987bd8f243eb8700a70d  package.json
-b157a3ba3d9582b2b957b0583b9211e36e362c056918f9a0c9b75e015df700a5  package-lock.json
-7193d0e3934e5e9cd583fa722d7a49954aec21fdc357a5a68ec59a9fc4337a40  dist/cli.js
+# Gerado após npm run build. Formato: SHA-256  caminho relativo.
+132075d76ed8f9cb4ee46b065eaca414449b616864387989e7825e9945a0c7fb  package.json
+010434266b6d6f5bea16b7ff9d87ba3a7520bb7c9b15e4d78c743a6480e7a211  package-lock.json
+c203ab4169fa7a69860ee4339519469f63d33bbb31f83c6e0e71421537c43215  dist/cli.js
 3c2a7ca4fc4344659359197d8aad84d0f3770f90857ca2092018c9f3b5fb512b  dist/gui.js
-e3a7399051ac5f8f4234de1b67e00359c76833b07992e1a04444b54b0b815947  dist/web-server.js
+f39a2998c0747012ee882266162c95d4e29d5dac73e6aab540a32f190b423ddd  dist/web-server.js
+2f1714777cdabe4a8e8ce588c1c562aaf968cfffb27442f8e41ee029ad34535b  dist/desktop/main.js

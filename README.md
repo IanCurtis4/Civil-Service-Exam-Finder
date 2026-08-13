@@ -9,10 +9,9 @@ CLI local para descobrir e organizar concursos públicos, com catálogo SQLite e
 
 ## Linha de base de release
 
-A linha de base versionada `0.1.0` cobre T00–T23; as notas, a matriz limpa e os
-checksums dos seus artefatos estão em `docs/releases/`. Este workspace já inclui
-a T24 e aguarda o próximo empacotamento. Não há binário para usuário final nem
-notificações: essas evoluções continuam planejadas para T25 e T26.
+A linha de base versionada `0.1.0` cobre T00–T25; as notas, a matriz limpa e os
+checksums dos seus artefatos estão em `docs/releases/`. Este workspace inclui o
+pacote Windows local; somente as notificações permanecem planejadas para T26.
 Dados SQLite, WAL, logs, PDFs, diretórios temporários, segredos locais e
 artefatos de build são ignorados pelo Git.
 
@@ -24,6 +23,50 @@ npm run cli -- --help
 npm run cli -- db migrate
 npm run test
 ```
+
+## Aplicativo para Windows
+
+O pacote desktop reutiliza a interface local, mas inclui o runtime Electron: o
+usuário final não precisa instalar Node.js. Em Windows x64, gere primeiro um
+pacote de inspeção e, para entrega, o executável portátil com seu checksum:
+
+```powershell
+npm ci
+npm run desktop:pack
+npm run desktop:dist
+npm run desktop:smoke -- ".\release\win-unpacked\Civil Service Exam Finder.exe"
+Get-Content .\release\CivilServiceExamFinder-0.1.0-win-x64.exe.sha256
+Get-FileHash .\release\CivilServiceExamFinder-0.1.0-win-x64.exe -Algorithm SHA256
+```
+
+`desktop:dist` gera um único `.exe` portátil em `release/`, o arquivo `.sha256`
+adjacente e falha se o SHA-256 ou o binding x64 de SQLite não estiverem no
+pacote. O arquivo é por usuário e não exige privilégio de administrador para
+executar. Antes de disponibilizar publicamente, o binário e o instalador futuro
+devem ser assinados com certificado de code signing e o checksum publicado por
+um canal autenticado.
+
+Ao abrir o executável, uma única janela é iniciada sobre um servidor em
+`127.0.0.1` com porta efêmera. O servidor mantém CSP, validação de `Host` e
+origem já usadas pela GUI; o processo renderer não recebe integração Node e
+navega apenas dentro da mesma origem local. Uma segunda abertura foca a janela
+existente. O encerramento fecha a conexão SQLite de forma limpa antes de sair.
+
+Dados mutáveis — banco SQLite/WAL, PDFs, cache e temporários — ficam em
+`%LOCALAPPDATA%\CivilServiceExamFinder`, nunca ao lado do executável. Atualizar
+ou substituir o `.exe` preserva esse diretório; remover o executável também não
+apaga os dados. Faça backup dessa pasta antes de uma desinstalação manual.
+
+`desktop:smoke` abre o executável descompactado com uma janela oculta, sem Node
+externo no `PATH`, confirma a criação/migração do SQLite em um
+`%LOCALAPPDATA%` temporário e encerra o servidor normalmente. É uma checagem
+automatizada complementar à instalação e atualização em VM Windows limpa.
+
+Em uma VM Windows limpa, valide: primeira abertura sem Node.js, criação e
+migração do banco, consulta, sincronização controlada, segunda abertura, troca
+do executável e preservação do catálogo. A janela também informa se Poppler
+(`pdftoppm`) e Tesseract não estiverem instalados: OCR permanece opcional e o
+catálogo continua funcional.
 
 ## Configuração
 

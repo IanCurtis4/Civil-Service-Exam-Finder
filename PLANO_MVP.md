@@ -2,12 +2,12 @@
 
 ## Estado de implementação em 13/08/2026
 
-As tarefas T00 a T24 foram concluídas e têm evidência em `docs/handoffs/`. A
+As tarefas T00 a T25 foram concluídas e têm evidência em `docs/handoffs/`. A
 T23 fechou a linha de base de release, reconciliou esta documentação, reproduziu
 a instalação/smoke em diretório isolado e ganhou verificação visual automática
 com Playwright. A T24 implementou a execução persistente e autorizada de
-sementes, mantendo a política central de acesso em cada download. T25 e T26
-permanecem planejadas.
+sementes, mantendo a política central de acesso em cada download. A T25 entregou
+o pacote Windows local com runtime próprio; somente a T26 permanece planejada.
 
 ## 1. Objetivo
 

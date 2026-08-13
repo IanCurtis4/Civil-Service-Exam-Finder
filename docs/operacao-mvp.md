@@ -20,6 +20,39 @@ um arquivo local ignorado pelo Git e apontado por `EXAM_FINDER_CONFIG`.
 $env:EXAM_FINDER_DATA_DIR='data/local'; npm run cli -- config
 ```
 
+## Aplicativo Windows (T25)
+
+O usuário final pode executar `CivilServiceExamFinder-<versão>-win-x64.exe`
+sem instalar Node.js nem ter privilégios administrativos. A janela Electron
+abre somente a GUI local: o servidor usa `127.0.0.1` e porta efêmera, a CSP, a
+validação de `Host` e a proteção de origem continuam ativas, e o renderer não
+tem integração Node nem permissão para navegar para origem externa.
+
+O aplicativo cria e migra o SQLite em
+`%LOCALAPPDATA%\CivilServiceExamFinder\exam-finder.sqlite`; PDFs, cache e WAL
+ficam no mesmo diretório. Atualizar ou trocar o executável preserva esses dados.
+Remover o executável portátil não remove dados: faça backup desse diretório e
+apague-o manualmente apenas quando desejar remover definitivamente o catálogo.
+
+Uma segunda abertura foca a janela existente. No encerramento, o servidor local
+e a conexão SQLite são fechados antes do processo sair. A interface informa se
+`pdftoppm` (Poppler) e `tesseract` estão ausentes; OCR continua opcional e não
+impede consulta, sincronização ou importação manual.
+
+Para produzir o artefato x64 e confirmar sua integridade:
+
+```powershell
+npm ci
+npm run desktop:dist
+npm run desktop:smoke -- ".\release\win-unpacked\Civil Service Exam Finder.exe"
+Get-FileHash .\release\CivilServiceExamFinder-0.1.0-win-x64.exe -Algorithm SHA256
+```
+
+`desktop:dist` fixa as dependências pelo lockfile, gera o `.exe` portátil e o
+`.sha256`, e verifica também o binding x64 do SQLite dentro do pacote. O
+executável atual não está assinado: assinatura de código e publicação do
+checksum por canal autenticado são obrigatórias antes de distribuição pública.
+
 ## Comandos usuais
 
 ```powershell
