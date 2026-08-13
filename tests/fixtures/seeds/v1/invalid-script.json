@@ -1,0 +1,20 @@
+{
+  "version": "seed/v1",
+  "id": "invalida-script",
+  "name": "Inválida",
+  "type": "listing_page",
+  "startUrl": "https://fora.example.org/abertos",
+  "allowedHosts": ["editais.example.edu.br"],
+  "selectors": {
+    "item": "script { alert(1) }",
+    "title": ".title",
+    "detailLink": ".detail"
+  },
+  "includePatterns": [],
+  "excludePatterns": [],
+  "maxPages": 99,
+  "maxDepth": 1,
+  "minIntervalMs": 0,
+  "concurrency": 1,
+  "maxResponseBytes": 100000
+}

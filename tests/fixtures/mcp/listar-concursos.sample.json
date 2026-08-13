@@ -1,0 +1,86 @@
+{
+  "meta": {
+    "total": 3,
+    "timestamp": 1786493633,
+    "data_atual": "2026-08-11",
+    "filtros": {
+      "regiao": "",
+      "professores": false
+    }
+  },
+  "data": [
+    {
+      "id": 900001,
+      "titulo": "Órgão de Exemplo - Inscrições Abertas",
+      "cargos_resumo": "Analista",
+      "cargos": ["ANALISTA ADMINISTRATIVO"],
+      "vagas_salario": "1 vaga até R$ 5.000,00",
+      "formacao": "Superior",
+      "regiao": "SUDESTE",
+      "uf": "SP",
+      "datas": {
+        "inicio": "2026-08-01",
+        "fim": "2026-08-31",
+        "texto": "",
+        "aberto": true,
+        "dias_restantes": 20
+      },
+      "noticia": {
+        "id": 900001,
+        "titulo": "Órgão de Exemplo abre concurso para Analista",
+        "link": "https://example.invalid/noticias/orgao-exemplo-aberto",
+        "imagem": "https://example.invalid/imagens/aberto.png"
+      },
+      "apostila": null
+    },
+    {
+      "id": 900002,
+      "titulo": "Órgão de Exemplo - Inscrições Futuras",
+      "cargos_resumo": "Técnico",
+      "cargos": ["TÉCNICO ADMINISTRATIVO"],
+      "vagas_salario": "2 vagas até R$ 3.000,00",
+      "formacao": "Médio",
+      "regiao": "NACIONAL",
+      "uf": null,
+      "datas": {
+        "inicio": "2026-08-17",
+        "fim": "2026-09-17",
+        "texto": "",
+        "aberto": true,
+        "dias_restantes": 37
+      },
+      "noticia": {
+        "id": 900002,
+        "titulo": "Órgão de Exemplo anuncia inscrições futuras",
+        "link": "https://example.invalid/noticias/orgao-exemplo-futuro",
+        "imagem": "https://example.invalid/imagens/futuro.png"
+      },
+      "apostila": null
+    },
+    {
+      "id": 900003,
+      "titulo": "Órgão de Exemplo - Inscrições Encerradas",
+      "cargos_resumo": "Assistente",
+      "cargos": ["ASSISTENTE OPERACIONAL"],
+      "vagas_salario": "Cadastro de reserva",
+      "formacao": "Fundamental",
+      "regiao": "SUL",
+      "uf": "SC",
+      "datas": {
+        "inicio": "2026-07-01",
+        "fim": "2026-08-05",
+        "texto": "Prorrogado",
+        "aberto": false,
+        "dias_restantes": -6
+      },
+      "noticia": {
+        "id": 900003,
+        "titulo": "Órgão de Exemplo encerra inscrições",
+        "link": "https://example.invalid/noticias/orgao-exemplo-encerrado",
+        "imagem": "https://example.invalid/imagens/encerrado.png"
+      },
+      "apostila": null
+    }
+  ],
+  "errors": []
+}

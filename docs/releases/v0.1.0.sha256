@@ -1,0 +1,7 @@
+# Gerado pela T23 após npm run build em instalação limpa.
+# Formato: SHA-256  caminho relativo
+d0cb7fe57c19dd64f07571a53e5950057181e994273d4489f01f6cc3833a9c4a  package.json
+d7d8246ed7c80bff8a168a092d7dfd5741d73e55a1dc02c35e9a9f0e06876132  package-lock.json
+7193d0e3934e5e9cd583fa722d7a49954aec21fdc357a5a68ec59a9fc4337a40  dist/cli.js
+3c2a7ca4fc4344659359197d8aad84d0f3770f90857ca2092018c9f3b5fb512b  dist/gui.js
+6d52d4c6d8e52f43e5ce4f53f1cbd436735423cdc9b95bcef611419ef87be0b1  dist/web-server.js

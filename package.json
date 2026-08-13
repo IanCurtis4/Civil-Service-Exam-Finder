@@ -1,0 +1,44 @@
+{
+  "name": "civil-service-exam-finder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CLI local para descobrir e catalogar concursos públicos.",
+  "type": "module",
+  "bin": {
+    "exam-finder": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src tests",
+    "format": "prettier --check .",
+    "format:write": "prettier --write .",
+    "test": "vitest run",
+    "cli": "tsx src/cli.ts",
+    "gui": "tsx src/gui.ts"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.0.3",
+    "cheerio": "1.2.0",
+    "commander": "14.0.2",
+    "pdfjs-dist": "4.10.38",
+    "pino": "10.3.1",
+    "robots-parser": "3.0.1",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "@types/better-sqlite3": "9.6.0",
+    "@types/node": "24.10.1",
+    "eslint": "9.39.1",
+    "globals": "16.5.0",
+    "prettier": "3.6.2",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.46.2",
+    "vitest": "4.1.0"
+  }
+}

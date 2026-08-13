@@ -1,0 +1,19 @@
+{
+  "version": "seed/v1",
+  "id": "targeting-manual",
+  "name": "Universidade Federal de Exemplo",
+  "type": "manual",
+  "items": [
+    {
+      "title": "Mestrado em Tecnologia da Informacao",
+      "url": "https://editais.example.edu.br/mestrado?utm_source=fixture",
+      "date": "2026-12-01",
+      "documentUrls": ["https://editais.example.edu.br/edital-mestrado.pdf"]
+    },
+    {
+      "title": "Mestrado encerrado em Tecnologia da Informacao",
+      "url": "https://editais.example.edu.br/mestrado-encerrado",
+      "documentUrls": ["https://editais.example.edu.br/edital-encerrado.pdf"]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "fixtureVersion": "dou-inlabs-v1",
+  "source": "Diário Oficial da União (INLABS), estrutura anonimizada",
+  "records": 2,
+  "requiredFields": [
+    "id",
+    "name",
+    "artCategory",
+    "pdfPage",
+    "pubDate",
+    "body/Identifica",
+    "body/Texto"
+  ]
+}

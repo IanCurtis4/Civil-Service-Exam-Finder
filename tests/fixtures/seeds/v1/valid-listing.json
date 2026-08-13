@@ -1,0 +1,22 @@
+{
+  "version": "seed/v1",
+  "id": "universidade-exemplo-editais",
+  "name": "Editais da Universidade de Exemplo",
+  "type": "listing_page",
+  "startUrl": "https://editais.example.edu.br/abertos",
+  "allowedHosts": ["editais.example.edu.br"],
+  "selectors": {
+    "item": ".opportunity",
+    "title": ".title",
+    "detailLink": ".detail",
+    "date": ".deadline",
+    "documentLinks": ".document"
+  },
+  "includePatterns": ["mestrado", "doutorado"],
+  "excludePatterns": ["encerrado"],
+  "maxPages": 2,
+  "maxDepth": 1,
+  "minIntervalMs": 500,
+  "concurrency": 1,
+  "maxResponseBytes": 100000
+}

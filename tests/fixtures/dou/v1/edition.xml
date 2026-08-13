@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Recorte anonimizado da estrutura XML publicada pelo INLABS. -->
+<xml>
+  <article id="14955328" name="EDITAL DE CONCURSO - EXEMPLO" idOficio="5896241"
+    pubName="DO3" artType="Edital" pubDate="19/06/2020"
+    artClass="00048:00021:00045:00000" artCategory="Ministério de Exemplo/Universidade Federal de Exemplo"
+    artSize="12" numberPage="236"
+    pdfPage="https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?data=19/06/2020&amp;jornal=530&amp;pagina=236"
+    editionNumber="116" idMateria="12715683">
+    <body>
+      <Identifica><![CDATA[ EDITAL Nº 12, DE 19 DE JUNHO DE 2020 ]]></Identifica>
+      <Data><![CDATA[ Brasília-DF, 18 de junho de 2020 ]]></Data>
+      <Ementa><![CDATA[ Abre inscrições para concurso público. ]]></Ementa>
+      <Titulo />
+      <SubTitulo />
+      <Texto><![CDATA[<p class="identifica">EDITAL Nº 12</p><p>Órgão anonimizado torna pública a abertura do concurso.</p>]]></Texto>
+    </body>
+    <Midias />
+  </article>
+  <article id="14955329" name="PROCESSO SELETIVO - EXEMPLO" idOficio="5896242"
+    pubName="DO3" artType="Edital" pubDate="19/06/2020"
+    artCategory="Universidade Federal de Exemplo"
+    pdfPage="https://pesquisa.in.gov.br/imprensa/jsp/visualiza/index.jsp?data=19/06/2020&amp;jornal=530&amp;pagina=237"
+    editionNumber="116" idMateria="12715684">
+    <body>
+      <Identifica><![CDATA[ EDITAL Nº 13, DE 19 DE JUNHO DE 2020 ]]></Identifica>
+      <Ementa />
+      <Texto><![CDATA[<p>Processo seletivo para professor substituto.</p>]]></Texto>
+    </body>
+  </article>
+</xml>

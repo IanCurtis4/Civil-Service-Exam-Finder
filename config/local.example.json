@@ -1,0 +1,5 @@
+{
+  "dataDir": "data",
+  "databasePath": "data/exam-finder.sqlite",
+  "logLevel": "info"
+}

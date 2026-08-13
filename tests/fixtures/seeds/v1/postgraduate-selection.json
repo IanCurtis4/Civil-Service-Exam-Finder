@@ -1,0 +1,22 @@
+{
+  "version": "seed/v1",
+  "id": "pos-graduacao-exemplo-selecao",
+  "name": "Seleções de mestrado e doutorado — fixture genérica",
+  "type": "listing_page",
+  "startUrl": "https://posgraduacao.example.edu.br/selecao",
+  "allowedHosts": ["posgraduacao.example.edu.br"],
+  "selectors": {
+    "item": ".selection",
+    "title": "h2",
+    "detailLink": "a.details",
+    "date": "time.deadline",
+    "documentLinks": "a.pdf"
+  },
+  "includePatterns": ["mestrado", "doutorado"],
+  "excludePatterns": ["resultado", "homologação"],
+  "maxPages": 1,
+  "maxDepth": 0,
+  "minIntervalMs": 500,
+  "concurrency": 1,
+  "maxResponseBytes": 100000
+}

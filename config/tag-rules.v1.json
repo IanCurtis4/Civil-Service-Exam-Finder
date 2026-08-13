@@ -1,0 +1,95 @@
+{
+  "version": "v1",
+  "rules": [
+    {
+      "slug": "area-ti",
+      "label": "TI",
+      "category": "area",
+      "terms": ["tecnologia da informacao", "analista de sistemas", "desenvolvimento de software"],
+      "synonyms": ["informatica", "programador", "desenvolvedor"],
+      "exclusions": [],
+      "confidence": 0.9
+    },
+    {
+      "slug": "area-juridica",
+      "label": "Jurídico",
+      "category": "area",
+      "terms": ["advogado", "procurador", "assessor juridico"],
+      "synonyms": ["direito", "juridico"],
+      "exclusions": [],
+      "confidence": 0.9
+    },
+    {
+      "slug": "area-saude",
+      "label": "Saúde",
+      "category": "area",
+      "terms": ["enfermeiro", "medico", "tecnico de enfermagem"],
+      "synonyms": ["saude", "fisioterapeuta"],
+      "exclusions": [],
+      "confidence": 0.9
+    },
+    {
+      "slug": "area-educacao",
+      "label": "Educação",
+      "category": "area",
+      "terms": ["professor", "pedagogo", "docente"],
+      "synonyms": ["educacao", "magisterio"],
+      "exclusions": [],
+      "confidence": 0.9
+    },
+    {
+      "slug": "vinculo-concurso-publico",
+      "label": "Concurso público",
+      "category": "vinculo",
+      "terms": ["concurso publico"],
+      "synonyms": [],
+      "exclusions": ["processo seletivo simplificado"],
+      "confidence": 1
+    },
+    {
+      "slug": "vinculo-processo-seletivo",
+      "label": "Processo seletivo",
+      "category": "vinculo",
+      "terms": ["processo seletivo"],
+      "synonyms": ["processo seletivo simplificado"],
+      "exclusions": [],
+      "confidence": 1
+    },
+    {
+      "slug": "escolaridade-ensino-medio",
+      "label": "Ensino médio",
+      "category": "escolaridade",
+      "terms": ["ensino medio"],
+      "synonyms": ["nivel medio"],
+      "exclusions": [],
+      "confidence": 0.95
+    },
+    {
+      "slug": "escolaridade-superior",
+      "label": "Ensino superior",
+      "category": "escolaridade",
+      "terms": ["ensino superior"],
+      "synonyms": ["nivel superior", "graduacao"],
+      "exclusions": [],
+      "confidence": 0.95
+    },
+    {
+      "slug": "politica-vagas-pcd",
+      "label": "Vagas PCD",
+      "category": "politica_vagas",
+      "terms": ["pessoas com deficiencia"],
+      "synonyms": ["pcd", "portadores de deficiencia"],
+      "exclusions": [],
+      "confidence": 0.95
+    },
+    {
+      "slug": "politica-vagas-cotas-raciais",
+      "label": "Cotas raciais",
+      "category": "politica_vagas",
+      "terms": ["cotas raciais"],
+      "synonyms": ["negros", "pretos e pardos"],
+      "exclusions": [],
+      "confidence": 0.9
+    }
+  ]
+}
