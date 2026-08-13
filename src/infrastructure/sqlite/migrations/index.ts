@@ -10,6 +10,8 @@ import { sourceObservabilityMigration } from './008-source-observability.js';
 import { seedRegistryMigration } from './009-seed-registry.js';
 import { accessPolicyAuditMigration } from './010-access-policy-audit.js';
 import { seedHistoryAndAutomationMigration } from './011-seed-history-and-automation.js';
+import { authorizedSeedSyncMigration } from './012-authorized-seed-sync.js';
+import { seedSyncCandidateAliasesMigration } from './013-seed-sync-candidate-aliases.js';
 import type { Migration } from './types.js';
 
 const migrations: readonly Migration[] = [
@@ -24,6 +26,8 @@ const migrations: readonly Migration[] = [
   seedRegistryMigration,
   accessPolicyAuditMigration,
   seedHistoryAndAutomationMigration,
+  authorizedSeedSyncMigration,
+  seedSyncCandidateAliasesMigration,
 ];
 
 export function runMigrations(connection: SqliteConnection): string[] {

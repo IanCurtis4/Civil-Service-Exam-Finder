@@ -18,6 +18,15 @@ import type {
   StoredSeedVersion,
 } from './seed.js';
 import type { AccessPolicyAuditInput } from './access-policy.js';
+import type {
+  SeedSyncCandidateUpsertInput,
+  SeedSyncCandidateReconciliation,
+  SeedSyncRunCandidateInput,
+  SeedSyncRunFinishInput,
+  SeedSyncRunStartInput,
+  SeedSyncSeedResultInput,
+  StoredSeedSyncCandidate,
+} from './seed-sync.js';
 
 export type DocumentSaveResult = {
   id: string;
@@ -71,6 +80,27 @@ export interface SeedRepository {
 
 export interface AccessPolicyAuditRepository {
   record(input: AccessPolicyAuditInput): void;
+}
+
+export interface SeedAutomationApprovalRepository {
+  hasAutomaticDownloadApproval(seedId: string, profileId: string): boolean;
+}
+
+export interface SeedSyncRepository {
+  start(input: SeedSyncRunStartInput): string;
+  finish(input: SeedSyncRunFinishInput): void;
+  findCandidate(
+    canonicalUrl: string,
+    contentSha256: string | null,
+  ): StoredSeedSyncCandidate | undefined;
+  upsertCandidate(input: SeedSyncCandidateUpsertInput): StoredSeedSyncCandidate;
+  reconcileDownloadedCandidate(
+    candidateId: string,
+    contentSha256: string,
+    updatedAt: string,
+  ): SeedSyncCandidateReconciliation;
+  recordSeedResult(input: SeedSyncSeedResultInput): void;
+  recordRunCandidate(input: SeedSyncRunCandidateInput): void;
 }
 
 export interface ArticleSnapshotRepository {

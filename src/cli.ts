@@ -255,6 +255,42 @@ export function createProgram(): Command {
       const preview = await withApplication((application) => application.testSeedDryRun(id));
       process.stdout.write(`${JSON.stringify(preview, null, 2)}\n`);
     });
+  seed
+    .command('approve <id> <profile>')
+    .description(
+      'Registra a autorizaÃ§Ã£o explÃ­cita de um perfil para a configuraÃ§Ã£o atual da semente.',
+    )
+    .requiredOption('--confirm <word>', 'Digite HABILITAR para confirmar a futura sincronizaÃ§Ã£o.')
+    .action(async (id: string, profile: string, options: { confirm: string }) => {
+      const approval = await withApplication((application) =>
+        application.approveSeedAutomaticDownload(id, profile, options.confirm),
+      );
+      process.stdout.write(`${JSON.stringify(approval)}\n`);
+    });
+  seed
+    .command('sync <profile>')
+    .description(
+      'Executa sementes ativas para o perfil; sÃ³ baixa candidato matched com documento Ãºnico e autorizaÃ§Ã£o vÃ¡lida.',
+    )
+    .option(
+      '--seed <id>',
+      'Restringe a execuÃ§Ã£o a uma semente; pode ser repetida.',
+      collectOption,
+      [],
+    )
+    .action(async (profile: string, options: { seed: string[] }) => {
+      const { result, interrupted } = await withApplication((application) =>
+        withInterruptHandler((signal) =>
+          application.syncAuthorizedSeeds(profile, {
+            ...(options.seed.length === 0 ? {} : { seedIds: options.seed }),
+            signal,
+          }),
+        ),
+      );
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      if (interrupted) process.exitCode = 130;
+      else if (result.status !== 'succeeded') process.exitCode = 1;
+    });
 
   const target = program
     .command('target')

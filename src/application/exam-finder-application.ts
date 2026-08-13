@@ -26,6 +26,10 @@ import { ImportDouDiscoveryService } from './import-dou-discovery.js';
 import { ManageSeedsService } from './manage-seeds.js';
 import { TargetPreviewService } from './target-preview.js';
 import {
+  AuthorizedSeedSyncService,
+  type AuthorizedSeedSyncOptions,
+} from './sync-authorized-seeds.js';
+import {
   ManageInterestProfilesService,
   type SaveInterestProfileOptions,
 } from './manage-interest-profiles.js';
@@ -47,6 +51,7 @@ import type {
   PilotSourceStatus,
 } from '../domain/pilot-source.js';
 import type { TargetPreview } from '../domain/targeting.js';
+import type { SeedSyncResult } from '../domain/seed-sync.js';
 import { PilotSourcesService } from './pilot-sources.js';
 import { SeedPreviewService } from '../infrastructure/seeds/seed-preview.js';
 import { PciArticleHttpClient } from '../infrastructure/http/polite-http-client.js';
@@ -66,6 +71,7 @@ import {
   SqliteSyncRunRepository,
   SqliteSourceObservabilityRepository,
   SqliteSeedRepository,
+  SqliteSeedSyncRepository,
 } from '../infrastructure/sqlite/repositories.js';
 import { RawArticleArchive } from '../infrastructure/storage/raw-article-archive.js';
 import { RawSyncPayloadArchive } from '../infrastructure/storage/raw-sync-payload-archive.js';
@@ -175,6 +181,7 @@ export type ApplicationClassifyTagsInput = {
 };
 export type ApplicationOcrInput = OcrDocumentTextOptions;
 export type ApplicationTargetPreview = TargetPreview;
+export type ApplicationAuthorizedSeedSyncOptions = AuthorizedSeedSyncOptions;
 
 /**
  * Facade used by local user interfaces. Its public methods expose application
@@ -407,6 +414,34 @@ export class ExamFinderApplication {
       new SqliteSeedRepository(this.connection),
       this.seedManager(),
     ).preview(profileName, seedId);
+  }
+
+  async syncAuthorizedSeeds(
+    profileName: string,
+    options: ApplicationAuthorizedSeedSyncOptions = {},
+  ): Promise<SeedSyncResult> {
+    const seeds = new SqliteSeedRepository(this.connection);
+    return new AuthorizedSeedSyncService(
+      new SqliteInterestProfileRepository(this.connection),
+      seeds,
+      seeds,
+      this.catalog,
+      this.documents,
+      new SqliteSeedSyncRepository(this.connection),
+      this.seedManager(),
+      new SafePdfDownloader({ dataDirectory: this.config.dataDir, audit: this.accessAudits }),
+    ).sync(profileName, options);
+  }
+
+  seedAutomationStatus(seedId: string, profileName: string): { authorized: boolean } {
+    const profile = this.profiles.show(profileName);
+    if (profile === undefined) throw new Error(`Perfil nÃ£o encontrado: ${profileName}`);
+    return {
+      authorized: new SqliteSeedRepository(this.connection).hasAutomaticDownloadApproval(
+        seedId,
+        profile.id,
+      ),
+    };
   }
 
   pruneRawCache(olderThanDays: number, apply = false): PruneRawCacheResult {

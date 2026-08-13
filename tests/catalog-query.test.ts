@@ -476,6 +476,8 @@ describe('QueryCatalogService', () => {
         '009-seed-registry',
         '010-access-policy-audit',
         '011-seed-history-and-automation',
+        '012-authorized-seed-sync',
+        '013-seed-sync-candidate-aliases',
       ]);
       expect(service.list({ search: 'fantasma legado' })).toEqual([]);
     } finally {

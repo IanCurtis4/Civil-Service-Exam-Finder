@@ -5,7 +5,7 @@ Data: 13/08/2026
 ## Linha de base
 
 - O plano, o README e o checklist foram reconciliados para registrar a entrega
-  de T00–T23 e deixar T24/T25 explicitamente como escopo futuro.
+  de T00–T23 e deixar T24/T25/T26 explicitamente como escopo futuro.
 - As pendências históricas de T06 e T09 foram marcadas como resolvidas, com
   rastreabilidade para seus handoffs de implementação.
 - A versão de referência é `0.1.0`. As notas estão em
@@ -31,7 +31,7 @@ Data: 13/08/2026
 ## Reprodução limpa
 
 Em cópia isolada do repositório, sem `node_modules`, `dist`, `data`, `tmp` ou
-arquivos locais, `npm ci` instalou 219 pacotes e reportou zero vulnerabilidades.
+arquivos locais, `npm ci` instalou 222 pacotes e reportou zero vulnerabilidades.
 Com `EXAM_FINDER_DATA_DIR` apontando para um diretório novo, passaram:
 
 ```text
@@ -40,6 +40,8 @@ npm run build
 npm run lint
 npm run format
 npm run test                 # 139 passed, 1 skipped (rede opt-in)
+npm run test:visual:install  # Chromium fixado pelo Playwright
+npm run test:visual          # 4 cenários, 14 referências visuais
 npm run cli -- --help
 npm run cli -- config
 npm run cli -- db migrate    # 001–011 aplicadas
@@ -65,14 +67,22 @@ abertura com `db migrate`.
   rota contém o editor de sementes e os fluxos HTTP de histórico, rollback,
   autorização e diagnósticos permanecem cobertos por `tests/web-server.test.ts`.
 
-## Limitação de inspeção visual
+## Verificação visual automatizada
 
-A inspeção manual visual nos tamanhos desktop e estreito não pôde ser executada
-neste ambiente: o controlador do navegador integrado falhou antes de abrir a
-página com `Cannot redefine property: process`, inclusive após reinicialização.
-A inicialização HTTP local foi confirmada diretamente, mas essa limitação deve
-ser repetida em ambiente cujo controlador de navegador esteja disponível antes
-de um aceite visual estrito.
+O erro `Cannot redefine property: process` do navegador integrado deixou de ser
+uma dependência da validação. A correção T23 instalou Playwright com versão
+fixada, Chromium próprio e banco SQLite temporário por cenário. A suíte executa
+em `1440×900` e `390×844`, sem acessar fontes externas, e cobre dashboard,
+filtros, resultado vazio, detalhe, editor, seletor inválido, histórico, rollback
+e autorização. Ela também falha diante de erro de console/página/transporte ou
+overflow horizontal.
+
+A primeira execução detectou que a página estreita ocupava 467 px e que os
+painéis de detalhe/semente extrapolavam a viewport. O CSS responsivo foi
+corrigido antes da aprovação humana das 14 referências. Uma execução posterior,
+sem atualização de snapshots, passou os quatro cenários. Procedimento e política
+de atualização estão em `docs/validacao-visual-playwright.md`; o mini handoff é
+`docs/handoffs/T23-correcao-verificacao-visual-playwright.md`.
 
 ## Limites de release
 
@@ -82,3 +92,4 @@ de um aceite visual estrito.
 - Autorizações de sementes da T22 são locais, revogadas em edição/rollback e
   ainda não disparam coleta ou download (T24).
 - Não há instalador Windows nesta linha de base (T25).
+- Não há notificações de novos editais nesta linha de base (T26).

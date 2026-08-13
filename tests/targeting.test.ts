@@ -163,6 +163,7 @@ describe('targeting preview', () => {
     expect(
       first.candidates.find((item) => item.canonicalUrl.includes('/sp/mestrado?')),
     ).toMatchObject({
+      contentHash: 'a'.repeat(64),
       sourceSeedIds: [
         'universidade-a',
         'universidade-b',
@@ -174,6 +175,62 @@ describe('targeting preview', () => {
     expect(
       first.candidates.find((item) => item.canonicalUrl.includes('outra-chamada')),
     ).toBeDefined();
+  });
+
+  it('preserves one available hash and routes conflicting hashes to manual review', () => {
+    const oneHash = createTargetPreview(profile({ terms: ['mestrado'] }), [
+      candidate({ seedId: 'without-hash' }),
+      candidate({
+        seedId: 'with-hash',
+        url: 'https://editais.example.edu.br/sp/mestrado?b=2&a=1',
+        contentHash: 'b'.repeat(64),
+      }),
+    ]);
+    expect(oneHash.candidates[0]).toMatchObject({
+      contentHash: 'b'.repeat(64),
+      hasConflictingContentHashes: false,
+      classification: 'matched',
+      proposedAction: 'download',
+    });
+
+    const conflicting = createTargetPreview(profile({ terms: ['mestrado'] }), [
+      candidate({ seedId: 'hash-one', contentHash: 'c'.repeat(64) }),
+      candidate({
+        seedId: 'hash-two',
+        url: 'https://editais.example.edu.br/sp/mestrado?b=2&a=1',
+        contentHash: 'd'.repeat(64),
+      }),
+    ]);
+    expect(conflicting.candidates[0]).toMatchObject({
+      contentHash: null,
+      hasConflictingContentHashes: true,
+      classification: 'uncertain',
+      proposedAction: 'manual_review',
+      reasons: ['Hashes de conteúdo conflitantes impedem download automático.'],
+    });
+  });
+
+  it('tracks document provenance separately from candidate-wide seed provenance', () => {
+    const result = createTargetPreview(profile({ terms: ['mestrado'] }), [
+      candidate({ seedId: 'document-source' }),
+      candidate({
+        seedId: 'metadata-source',
+        seedName: 'Fonte apenas de metadados',
+        url: 'https://editais.example.edu.br/sp/mestrado?b=2&a=1',
+        documentUrls: [],
+      }),
+    ]);
+
+    expect(result.candidates[0]).toMatchObject({
+      sourceSeedIds: ['document-source', 'metadata-source'],
+      documents: [
+        expect.objectContaining({
+          canonicalUrl: 'https://editais.example.edu.br/docs/edital-mestrado.pdf',
+          sourceSeedIds: ['document-source'],
+          sourceSeeds: [{ id: 'document-source', name: 'Universidade Federal de Exemplo' }],
+        }),
+      ],
+    });
   });
 
   it('records opportunity evidence in the field that actually matched', () => {

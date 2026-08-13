@@ -10,12 +10,18 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests e2e playwright.config.ts vitest.config.ts",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "test": "vitest run",
     "cli": "tsx src/cli.ts",
-    "gui": "tsx src/gui.ts"
+    "gui": "tsx src/gui.ts",
+    "test:visual:install": "playwright install chromium",
+    "test:visual": "playwright test",
+    "test:visual:headed": "playwright test --headed",
+    "test:visual:update": "playwright test --update-snapshots",
+    "test:visual:report": "playwright show-report output/playwright/report",
+    "test:release": "npm run typecheck && npm run build && npm run lint && npm run format && npm run test && npm run test:visual"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -31,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.1",
+    "@playwright/test": "1.62.1",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.10.1",
     "eslint": "9.39.1",

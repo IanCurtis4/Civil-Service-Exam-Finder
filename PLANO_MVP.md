@@ -2,11 +2,12 @@
 
 ## Estado de implementação em 13/08/2026
 
-As tarefas T00 a T23 foram concluídas e têm evidência em `docs/handoffs/`. A
-T23 fechou a linha de base de release, reconciliou esta documentação e
-reproduziu a instalação/smoke em diretório isolado. T24 e T25 permanecem
-planejadas: a autorização de perfil criada na T22 não inicia coleta ou download
-até a implementação controlada da T24.
+As tarefas T00 a T24 foram concluídas e têm evidência em `docs/handoffs/`. A
+T23 fechou a linha de base de release, reconciliou esta documentação, reproduziu
+a instalação/smoke em diretório isolado e ganhou verificação visual automática
+com Playwright. A T24 implementou a execução persistente e autorizada de
+sementes, mantendo a política central de acesso em cada download. T25 e T26
+permanecem planejadas.
 
 ## 1. Objetivo
 
@@ -527,7 +528,7 @@ Esta fase só começa depois de T09 e da estabilização dos casos de uso de tag
 - Remover artefatos temporários de desenvolvimento e garantir que banco, WAL, logs, PDFs e dados reais continuem fora do controle de versão.
 - Executar a matriz em instalação limpa com `npm ci`, banco vazio, todas as migrações, build e inicialização da GUI.
 - Fazer smoke test operacional em diretório de dados isolado: configuração, migração, prévia de semente, sincronização controlada, consulta e reabertura do banco.
-- Realizar inspeção visual manual da GUI em resolução desktop e janela estreita, incluindo editor de sementes, diagnósticos, histórico, rollback e autorização.
+- Realizar inspeção visual da GUI em resolução desktop e janela estreita, incluindo editor de sementes, diagnósticos, histórico, rollback e autorização; a automação deve usar referências aprovadas e produzir diferenças/trace em caso de regressão.
 - Criar uma linha de base versionada do projeto, com versão, notas de release e checksum dos artefatos que vierem a ser distribuídos.
 
 **Aceite:** uma máquina de desenvolvimento limpa reproduz build, testes e smoke test a partir dos arquivos versionados; documentação e pendências refletem o estado real; nenhum dado local ou segredo entra no pacote.

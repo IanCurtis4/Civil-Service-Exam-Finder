@@ -34,7 +34,7 @@ O teste integrado padrão cobre o fluxo completo com MCP e HTTP falsos, sem
 dependência da internet. Para uma consulta manual do contrato MCP público, use
 o teste opt-in documentado no README.
 
-## Extensões T10–T22
+## Extensões T10–T24
 
 | Escopo                                  | Evidência principal                                                                                                                                                    |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,15 +43,20 @@ o teste opt-in documentado no README.
 | T16–T17: OCR e DOU/observabilidade      | `tests/ocr-document-text.test.ts`, `tests/dou-discovery.test.ts`                                                                                                       |
 | T18–T20: sementes, política e targeting | `tests/seed-registry.test.ts`, `tests/access-policy.test.ts`, `tests/targeting.test.ts`                                                                                |
 | T21–T22: pilotos e editor de sementes   | `tests/pilot-sources.test.ts`, `tests/web-server.test.ts`, `docs/handoffs/T21-adaptadores-piloto-fomento-pos-graduacao.md`, `docs/handoffs/T22-editor-sementes-gui.md` |
+| T24: execução autorizada de sementes    | `tests/authorized-seed-sync.test.ts`, `tests/web-server.test.ts`, `tests/targeting.test.ts`                                                                            |
 
-Autorizações por perfil da T22 permanecem apenas como registro explícito local;
-elas são revogadas quando a semente cria uma nova versão por edição ou rollback
-e ainda não iniciam sincronização ou download. O fluxo persistente autorizado é
-escopo da T24.
+Autorizações por perfil da T22 valem apenas para a configuração atual e são
+revogadas em edição ou rollback. A T24 consome-as no fluxo persistente, mas só
+baixa candidato `matched` com documento único e autorização válida para toda a
+proveniência; `uncertain`, `rejected`, bloqueios e ausência de autorização não
+disparam download.
 
 ## Fechamento de release T23
 
-A reprodução em instalação limpa, o smoke isolado, a checagem de artefatos e a
-inspeção/limitação visual da GUI estão registrados em
-`docs/handoffs/T23-fechamento-release.md`. A linha de base `0.1.0`, notas e
+A reprodução em instalação limpa, o smoke isolado e a checagem de artefatos
+estão registrados em `docs/handoffs/T23-fechamento-release.md`. A antiga
+limitação do navegador integrado foi eliminada como dependência: a GUI agora é
+exercitada pelo Chromium do Playwright em desktop e janela estreita, com 14
+imagens de referência revisadas. Os fluxos e o procedimento de aprovação estão
+em `docs/validacao-visual-playwright.md`. A linha de base `0.1.0`, notas e
 checksums estão em `docs/releases/`.

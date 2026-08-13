@@ -32,12 +32,19 @@ export type TargetDocument = {
   url: string;
   canonicalUrl: string;
   kind: DocumentKind;
+  /** Only these seed sources supplied this specific document URL. */
+  sourceSeedIds: string[];
+  sourceSeeds: Array<{ id: string; name: string }>;
 };
 
 export type TargetPreviewCandidate = {
   canonicalUrl: string;
+  contentHash: string | null;
+  /** Distinct hashes were reported for one merged candidate; never download automatically. */
+  hasConflictingContentHashes: boolean;
   sourceSeedIds: string[];
   sourceSeedNames: string[];
+  sourceSeeds: Array<{ id: string; name: string }>;
   title: string;
   url: string;
   date: string | null;
@@ -66,9 +73,9 @@ const builtInSynonyms: Record<string, readonly string[]> = {
 
 type MergedCandidate = Omit<TargetCandidateInput, 'documentUrls'> & {
   canonicalUrl: string;
-  sourceSeedIds: Set<string>;
-  sourceSeedNames: Set<string>;
-  documentUrls: Set<string>;
+  sourceSeeds: Map<string, string>;
+  documents: Map<string, Map<string, string>>;
+  hasConflictingContentHashes: boolean;
 };
 
 type CandidateField = {
@@ -177,14 +184,28 @@ function mergeCandidates(
         left.title.localeCompare(right.title),
     );
     const representative = group[0]!;
+    const hashes = [
+      ...new Set(
+        group
+          .map((candidate) => candidate.normalizedHash)
+          .filter((hash): hash is string => hash !== null),
+      ),
+    ];
     const entry: MergedCandidate = {
       ...representative,
-      sourceSeedIds: new Set(group.map((candidate) => candidate.seedId)),
-      sourceSeedNames: new Set(group.map((candidate) => candidate.seedName)),
-      documentUrls: new Set(
-        group.flatMap((candidate) => candidate.documentUrls.map(canonicalizeTargetUrl)),
-      ),
+      contentHash: hashes.length === 1 ? hashes[0]! : null,
+      hasConflictingContentHashes: hashes.length > 1,
+      sourceSeeds: new Map(group.map((candidate) => [candidate.seedId, candidate.seedName])),
+      documents: new Map(),
     };
+    for (const candidate of group) {
+      for (const documentUrl of candidate.documentUrls) {
+        const canonicalDocumentUrl = canonicalizeTargetUrl(documentUrl);
+        const documentSources = entry.documents.get(canonicalDocumentUrl) ?? new Map();
+        documentSources.set(candidate.seedId, candidate.seedName);
+        entry.documents.set(canonicalDocumentUrl, documentSources);
+      }
+    }
     merged.set(`url:${representative.canonicalUrl}`, entry);
   }
   return merged;
@@ -195,9 +216,17 @@ function classifyCandidate(
   candidate: MergedCandidate,
   now: Date,
 ): TargetPreviewCandidate {
-  const documents = [...candidate.documentUrls]
-    .sort()
-    .map((url) => ({ url, canonicalUrl: url, kind: documentKindFor(url) }));
+  const documents = [...candidate.documents.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([url, sourceSeeds]) => ({
+      url,
+      canonicalUrl: url,
+      kind: documentKindFor(url),
+      sourceSeedIds: [...sourceSeeds.keys()].sort(),
+      sourceSeeds: [...sourceSeeds.entries()]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([id, name]) => ({ id, name })),
+    }));
   const deadlineStatus = deadlineStatusFor(candidate.date, now);
   const evidence: TargetEvidence[] = [];
   const reasons: string[] = [];
@@ -261,6 +290,11 @@ function classifyCandidate(
       return targetResult('rejected', 'do_not_download');
     }
     evidence.push(...matched);
+  }
+
+  if (candidate.hasConflictingContentHashes) {
+    reasons.push('Hashes de conteúdo conflitantes impedem download automático.');
+    return targetResult('uncertain', 'manual_review');
   }
 
   let uncertain = false;
@@ -334,8 +368,15 @@ function classifyCandidate(
   ): TargetPreviewCandidate {
     return {
       canonicalUrl: candidate.canonicalUrl,
-      sourceSeedIds: [...candidate.sourceSeedIds].sort(),
-      sourceSeedNames: [...candidate.sourceSeedNames].sort(),
+      contentHash: candidate.contentHash?.toLowerCase() ?? null,
+      hasConflictingContentHashes: candidate.hasConflictingContentHashes,
+      sourceSeedIds: [...candidate.sourceSeeds.keys()].sort(),
+      sourceSeedNames: [...candidate.sourceSeeds.entries()]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([, name]) => name),
+      sourceSeeds: [...candidate.sourceSeeds.entries()]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([id, name]) => ({ id, name })),
       title: candidate.title,
       url: candidate.url,
       date: candidate.date,

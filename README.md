@@ -9,9 +9,10 @@ CLI local para descobrir e organizar concursos públicos, com catálogo SQLite e
 
 ## Linha de base de release
 
-A linha de base atual é `0.1.0`. As notas de release, a matriz limpa e os
-checksums dos artefatos de build estão em `docs/releases/`. Não há binário para
-usuário final nesta versão; o empacotamento Windows está planejado para a T25.
+A linha de base versionada `0.1.0` cobre T00–T23; as notas, a matriz limpa e os
+checksums dos seus artefatos estão em `docs/releases/`. Este workspace já inclui
+a T24 e aguarda o próximo empacotamento. Não há binário para usuário final nem
+notificações: essas evoluções continuam planejadas para T25 e T26.
 Dados SQLite, WAL, logs, PDFs, diretórios temporários, segredos locais e
 artefatos de build são ignorados pelo Git.
 
@@ -61,6 +62,8 @@ npm run cli -- sync --source pci --profile "TI SP/MG superior"
 npm run cli -- profile save "Mestrado TI" --term ti --exclude-term encerrado --opportunity-type mestrado --document-kind edital
 npm run cli -- target preview "Mestrado TI" --seed universidade-exemplo-editais
 npm run cli -- sync --dry-run --profile "Mestrado TI" --seed universidade-exemplo-editais
+npm run cli -- seed approve universidade-exemplo-editais "Mestrado TI" --confirm HABILITAR
+npm run cli -- seed sync "Mestrado TI" --seed universidade-exemplo-editais
 npm run cli -- cache prune --older-than 30
 ```
 
@@ -123,6 +126,23 @@ descartam links externos e não baixam documentos/PDFs. Cada decisão de acesso 
 auditada localmente com URL, regra, data e resultado. Para novas fontes, a ordem
 de preferência é API oficial, RSS/Atom, sitemap autorizado, HTML permitido e,
 por último, importação manual.
+
+### Sincronização autorizada
+
+`seed approve <id> <perfil> --confirm HABILITAR` registra a confirmação
+explícita para a configuração atual. `seed sync <perfil> [--seed <id>]` executa
+somente sementes `active`, persiste a execução, os candidatos, a URL canônica,
+hash quando disponível, evidências, classificação e todas as sementes de origem.
+URLs equivalentes e hashes conhecidos são deduplicados; títulos iguais, sozinhos,
+nunca unem candidatos.
+
+O download acontece apenas quando o candidato é `matched`, possui exatamente um
+documento e **todas** as sementes que contribuíram para ele continuam autorizadas
+para o perfil. `uncertain`, `rejected`, candidatos ambíguos, sementes pausadas e
+autorizações ausentes permanecem persistidos sem download. Antes de cada
+documento, o transporte reavalia `robots.txt`, allowlist, SSRF/DNS fixado,
+redirecionamentos, timeout, tamanho e tipo PDF; não existe opção de força.
+Edição ou rollback da semente revoga sua autorização e exige novo `approve`.
 
 ## Adaptadores-piloto de fomento e pós-graduação
 
@@ -254,10 +274,30 @@ O editor mostra candidatos leves e URLs de documentos associadas, diagnósticos
 para `robots.txt`, seletor CSS, allowlist, redirecionamento e baixa confiança.
 Cada alteração salva uma versão imutável; o painel de histórico restaura uma
 versão anterior criando uma nova versão de rollback. A seção de automação exige
-selecionar um perfil e marcar a confirmação explícita. Ela apenas registra a
-autorização para uso futuro e **não inicia downloads** nesta fase.
-Qualquer edição ou rollback que criar nova versão revoga as autorizações daquela
-semente, exigindo uma nova confirmação sobre a configuração restaurada/editada.
+selecionar um perfil e marcar a confirmação explícita. A **Execução autorizada**
+persiste descoberta, targeting e resultado por semente, e só baixa o candidato
+`matched` com documento único e todas as aprovações válidas. Qualquer edição ou
+rollback que criar nova versão revoga as autorizações daquela semente, exigindo
+nova confirmação antes da próxima execução.
+
+### Verificação automática da interface
+
+A GUI possui testes de navegador e regressão visual com Playwright. Na primeira
+execução de uma máquina, instale o Chromium controlado pela versão fixada no
+lockfile e rode a suíte:
+
+```sh
+npm run test:visual:install
+npm run test:visual
+```
+
+A suíte usa bancos SQLite temporários, não acessa fontes externas e valida o
+dashboard, filtros, detalhe e editor de sementes em `1440×900` e `390×844`.
+Também verifica erros de navegador, falhas de transporte, overflow horizontal,
+diagnósticos, histórico, rollback e autorização. Diferenças produzem relatório,
+imagem e trace em `output/playwright/`. Consulte
+[`docs/validacao-visual-playwright.md`](docs/validacao-visual-playwright.md) antes
+de atualizar uma imagem de referência.
 
 ## Consulta
 
@@ -301,6 +341,11 @@ npm run cli -- config
 - `npm run lint`: verifica o código-fonte e os testes.
 - `npm run format`: verifica a formatação.
 - `npm run test`: executa os testes.
+- `npm run test:visual:install`: instala o Chromium compatível com o Playwright.
+- `npm run test:visual`: verifica os fluxos e as imagens de referência da GUI.
+- `npm run test:visual:headed`: repete a suíte mostrando o navegador.
+- `npm run test:visual:report`: abre o último relatório HTML.
+- `npm run test:release`: executa a matriz local completa, inclusive a GUI.
 - `npm run cli -- --help`: executa a CLI em TypeScript.
 
 Os dados de execução ficarão em `data/`, que é ignorado pelo Git. Consulte `docs/spike-captura.md` para as limitações conhecidas da fonte PCI.

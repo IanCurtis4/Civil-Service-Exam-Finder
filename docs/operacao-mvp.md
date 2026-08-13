@@ -116,6 +116,26 @@ origem, regra, data e resultado (`allowed`, `blocked`, `unavailable` ou
 `redirect`). Ao cadastrar uma nova fonte, prefira API oficial, RSS/Atom,
 sitemap autorizado, HTML permitido e, por último, importação manual.
 
+### Execução persistente autorizada
+
+```powershell
+npm run cli -- seed approve universidade-exemplo-editais "Mestrado TI" --confirm HABILITAR
+npm run cli -- seed sync "Mestrado TI" --seed universidade-exemplo-editais
+```
+
+`seed sync` separa descoberta, targeting e download. A execução salva um
+registro em `seed_sync_runs`, o resultado por semente, cada candidato consolidado
+e sua evidência/proveniência. A deduplicação usa URL canônica e hash conhecido,
+nunca o título isoladamente. Sementes pausadas ou bloqueadas são registradas como
+`skipped`/`blocked` e não fazem download.
+
+Somente um candidato `matched`, com associação inequívoca a um único documento e
+aprovação atual para **cada** semente contribuinte pode seguir para download.
+`uncertain` recebe `manual_review`, `rejected` permanece rejeitado, e ausência de
+aprovação resulta em `pending_authorization`. Cada URL de documento passa de novo
+pelo transporte central: DNS público fixado, `robots.txt`, allowlist,
+redirecionamentos, timeout, tamanho e Content-Type. Não há flag de força.
+
 `extract-text` lê exclusivamente PDFs já arquivados em `data/documents/`. Ele
 persiste a versão do extrator e o SHA-256 do texto. PDFs sem camada textual são
 marcados como `needs_ocr`; OCR não é executado automaticamente nem enviado a
@@ -233,9 +253,9 @@ o perfil antes que uma automação futura possa considerar a nova configuração
 
 A seção **Downloads automáticos por perfil** pede um perfil salvo, uma caixa de
 confirmação e confirmação final na interface. Ela registra a autorização
-`(semente, perfil)` localmente, porém a T22 não executa download nem sincronismo
-automático a partir dela. Uma implementação futura deverá consumir apenas essa
-autorização explícita e manter a prévia/targeting como etapa anterior.
+`(semente, perfil)` localmente. A seção **Execução autorizada** executa a T24 e
+mostra os contadores persistidos; ela só baixa o caso `matched` inequívoco cuja
+autorização ainda esteja válida. Alterações e rollbacks revogam a aprovação.
 
 ## Perfis de interesse e cache sob demanda
 

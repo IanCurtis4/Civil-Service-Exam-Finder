@@ -9,7 +9,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { startLocalWebServer } from '../src/web-server.js';
 import { openDatabase } from '../src/infrastructure/sqlite/database.js';
 import { runMigrations } from '../src/infrastructure/sqlite/migrations/index.js';
-import { SqliteCatalogRepository } from '../src/infrastructure/sqlite/repositories.js';
+import {
+  SqliteCatalogRepository,
+  SqliteInterestProfileRepository,
+} from '../src/infrastructure/sqlite/repositories.js';
 
 const directories: string[] = [];
 function temporaryDirectory(): string {
@@ -198,6 +201,65 @@ describe('local web server', () => {
     }
   });
 
+  it('shows and executes the authorized seed sync route without downloading an ineligible manual candidate', async () => {
+    const directory = temporaryDirectory();
+    const databasePath = join(directory, 'catalog.sqlite');
+    const connection = openDatabase(databasePath);
+    let server: Awaited<ReturnType<typeof startLocalWebServer>> | undefined;
+    try {
+      runMigrations(connection);
+      new SqliteInterestProfileRepository(connection).save(
+        {
+          name: 'Perfil web',
+          criteria: { ufs: [], education: null, terms: ['edital'] },
+        },
+        '2026-08-13T12:00:00.000Z',
+      );
+      connection.close();
+      server = await startLocalWebServer({ dataDir: directory, databasePath }, 0);
+      const page = await fetch(server.url).then((response) => response.text());
+      expect(page).toContain('id="seedSync"');
+      expect(page).toContain('Execução autorizada');
+      expect(page).toContain('apenas em prévia');
+      expect(page).toContain('bloqueada por robots.txt');
+
+      const manualSeed = {
+        version: 'seed/v1',
+        id: 'web-authorized-sync',
+        name: 'Semente web autorizada',
+        type: 'manual',
+        items: [{ title: 'Edital sem documento associado', url: 'https://example.test/chamada' }],
+      };
+      await expect(editorRequest(server.url, '/api/seeds', manualSeed)).resolves.toMatchObject({
+        status: 201,
+      });
+      await expect(
+        localJsonRequest(server.url, '/api/seeds/web-authorized-sync/automation-approval', {
+          profileName: 'Perfil web',
+          confirmation: 'HABILITAR',
+        }),
+      ).resolves.toMatchObject({ status: 200 });
+      await expect(
+        fetch(
+          `${server.url}/api/seeds/web-authorized-sync/automation-status?profileName=Perfil%20web`,
+        ).then((response) => response.json()),
+      ).resolves.toEqual({ authorized: true });
+      await expect(
+        localJsonRequest(server.url, '/api/seeds/sync', { profileName: 'Perfil web' }),
+      ).resolves.toMatchObject({
+        status: 200,
+        body: {
+          status: 'succeeded',
+          counters: { candidateCount: 1, downloadedCount: 0 },
+          candidates: [expect.objectContaining({ lastExecutionOutcome: 'not_downloaded' })],
+        },
+      });
+    } finally {
+      await server?.close();
+      if (connection.open) connection.close();
+    }
+  });
+
   it('rejects an unexpected Host and cross-origin mutation requests', async () => {
     const directory = temporaryDirectory();
     const server = await startLocalWebServer(
@@ -256,6 +318,19 @@ async function editorRequest(
     body: JSON.stringify(
       path.endsWith('/rollback') ? definitionOrBody : { definition: definitionOrBody },
     ),
+  });
+  return { status: response.status, body: (await response.json()) as unknown };
+}
+
+async function localJsonRequest(
+  baseUrl: string,
+  path: string,
+  body: Record<string, unknown>,
+): Promise<{ status: number; body: unknown }> {
+  const response = await fetch(new URL(path, baseUrl), {
+    method: 'POST',
+    headers: { Origin: baseUrl, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
   });
   return { status: response.status, body: (await response.json()) as unknown };
 }

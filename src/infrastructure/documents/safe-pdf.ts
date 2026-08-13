@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { join, posix, resolve } from 'node:path';
+import { isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { isIP } from 'node:net';
 import {
   AccessPolicyError,
@@ -50,6 +50,11 @@ export type SavedPdf = {
   relativePath: string;
   mimeType: string;
   byteSize: number;
+};
+
+export type SafePdfDownloadOptions = {
+  /** Restricts this one automatic download, including every redirect hop. */
+  allowedHosts?: readonly string[];
 };
 
 export class PdfSafetyError extends Error {
@@ -290,8 +295,17 @@ export class SafePdfDownloader {
       });
   }
 
-  async download(noticeId: string, url: string): Promise<SavedPdf> {
-    const fetched = await this.fetchFollowingRedirects(url, 'document', this.maxBytes);
+  async download(
+    noticeId: string,
+    url: string,
+    options: SafePdfDownloadOptions = {},
+  ): Promise<SavedPdf> {
+    const fetched = await this.fetchFollowingRedirects(
+      url,
+      'document',
+      this.maxBytes,
+      options.allowedHosts,
+    );
     try {
       const { response, finalUrl } = fetched;
       const mimeType =
@@ -345,10 +359,26 @@ export class SafePdfDownloader {
     );
   }
 
+  /** Removes a duplicate local copy after its database document was merged. */
+  async discard(relativePath: string): Promise<void> {
+    const documentsDirectory = resolve(this.dataDirectory, 'documents');
+    const filePath = resolve(this.dataDirectory, ...relativePath.split('/'));
+    const pathWithinDocuments = relative(documentsDirectory, filePath);
+    if (
+      pathWithinDocuments === '' ||
+      pathWithinDocuments.startsWith('..') ||
+      isAbsolute(pathWithinDocuments)
+    ) {
+      return;
+    }
+    rmSync(filePath, { force: true });
+  }
+
   private async fetchFollowingRedirects(
     initialUrl: string,
     resourceType: 'detail' | 'document',
     maxBytes: number,
+    allowedHosts?: readonly string[],
   ): Promise<AccessResponse> {
     try {
       const fetched = await this.accessClient.request(initialUrl, {
@@ -357,6 +387,7 @@ export class SafePdfDownloader {
         timeoutMs: this.timeoutMs,
         maxRedirects: this.maxRedirects,
         rejectPciHosts: true,
+        ...(allowedHosts === undefined ? {} : { allowedHosts }),
       });
       if (!fetched.response.ok) {
         await fetched.release();

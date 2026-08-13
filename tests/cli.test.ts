@@ -30,4 +30,15 @@ describe('exam-finder CLI', () => {
     expect(output).toContain('list');
     expect(output).toContain('show');
   }, 20_000);
+
+  it('exposes explicit approval and authorized seed synchronization commands', () => {
+    const output = execFileSync(process.execPath, ['--import', 'tsx', cliPath, 'seed', '--help'], {
+      encoding: 'utf8',
+      timeout: 15_000,
+    });
+
+    expect(output).toContain('approve [options] <id> <profile>');
+    expect(output).toContain('sync [options] <profile>');
+    expect(output).toContain('baixa candidato matched');
+  }, 20_000);
 });

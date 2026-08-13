@@ -31,6 +31,8 @@ import type {
   SourceObservabilityRepository,
   SeedRepository,
   AccessPolicyAuditRepository,
+  SeedAutomationApprovalRepository,
+  SeedSyncRepository,
 } from '../../domain/repositories.js';
 import type { NoticeTagAssignment, StoredNoticeTag, TaggingInput } from '../../domain/tag.js';
 import type {
@@ -48,6 +50,16 @@ import type {
   StoredSeedVersion,
 } from '../../domain/seed.js';
 import type { AccessPolicyAuditInput } from '../../domain/access-policy.js';
+import type {
+  SeedSyncCandidateUpsertInput,
+  SeedSyncCandidateReconciliation,
+  SeedSyncExecutionOutcome,
+  SeedSyncRunCandidateInput,
+  SeedSyncRunFinishInput,
+  SeedSyncRunStartInput,
+  SeedSyncSeedResultInput,
+  StoredSeedSyncCandidate,
+} from '../../domain/seed-sync.js';
 import { parseSeedDefinition } from '../seeds/seed-schema.js';
 
 type NoticeRow = {
@@ -516,7 +528,7 @@ type SeedVersionRow = {
   created_at: string;
 };
 
-export class SqliteSeedRepository implements SeedRepository {
+export class SqliteSeedRepository implements SeedRepository, SeedAutomationApprovalRepository {
   private readonly saveStatement;
   private readonly findStatement;
   private readonly listStatement;
@@ -527,6 +539,7 @@ export class SqliteSeedRepository implements SeedRepository {
   private readonly insertVersionStatement;
   private readonly restoreStatement;
   private readonly approveAutomaticDownloadStatement;
+  private readonly hasAutomaticDownloadApprovalStatement;
   private readonly revokeAutomaticDownloadApprovalsStatement;
 
   constructor(private readonly connection: SqliteConnection) {
@@ -576,6 +589,9 @@ export class SqliteSeedRepository implements SeedRepository {
       INSERT INTO seed_profile_automation_approvals (seed_id, profile_id, approved_at)
       VALUES (@seedId, @profileId, @approvedAt)
       ON CONFLICT(seed_id, profile_id) DO UPDATE SET approved_at = excluded.approved_at
+    `);
+    this.hasAutomaticDownloadApprovalStatement = connection.prepare(`
+      SELECT 1 FROM seed_profile_automation_approvals WHERE seed_id = ? AND profile_id = ?
     `);
     this.revokeAutomaticDownloadApprovalsStatement = connection.prepare(
       'DELETE FROM seed_profile_automation_approvals WHERE seed_id = ?',
@@ -675,6 +691,10 @@ export class SqliteSeedRepository implements SeedRepository {
     return { seedId, profileId, approvedAt };
   }
 
+  hasAutomaticDownloadApproval(seedId: string, profileId: string): boolean {
+    return this.hasAutomaticDownloadApprovalStatement.get(seedId, profileId) !== undefined;
+  }
+
   private insertVersion(
     seedId: string,
     definitionJson: string,
@@ -712,6 +732,520 @@ function toStoredSeedVersion(row: SeedVersionRow): StoredSeedVersion {
     origin: row.origin,
     createdAt: row.created_at,
   };
+}
+
+type SeedSyncCandidateRow = {
+  id: string;
+  notice_id: string;
+  canonical_url: string;
+  content_sha256: string | null;
+  title: string;
+  url: string;
+  deadline_date: string | null;
+  classification: StoredSeedSyncCandidate['classification'];
+  proposed_action: StoredSeedSyncCandidate['proposedAction'];
+  evidence_json: string;
+  reasons_json: string;
+  last_execution_outcome: SeedSyncExecutionOutcome;
+  created_at: string;
+  updated_at: string;
+};
+
+type SeedSyncCandidateSourceRow = { seed_id: string; seed_name: string };
+
+/** SQLite persistence for the auditable T24 seed execution pipeline. */
+export class SqliteSeedSyncRepository implements SeedSyncRepository {
+  private readonly startStatement;
+  private readonly finishStatement;
+  private readonly findByIdStatement;
+  private readonly findByUrlStatement;
+  private readonly findByHashStatement;
+  private readonly upsertCandidateStatement;
+  private readonly upsertUrlAliasStatement;
+  private readonly upsertSourceStatement;
+  private readonly listSourcesStatement;
+  private readonly mergeSourcesStatement;
+  private readonly upsertDocumentSourceStatement;
+  private readonly mergeDocumentSourcesStatement;
+  private readonly mergeUrlAliasesStatement;
+  private readonly updateContentHashStatement;
+  private readonly listDocumentsForNoticeStatement;
+  private readonly findDocumentByHashStatement;
+  private readonly findDownloadedDocumentByOriginStatement;
+  private readonly deleteIncompleteDocumentsByOriginStatement;
+  private readonly moveDocumentStatement;
+  private readonly deleteDocumentStatement;
+  private readonly hasDownloadedDocumentStatement;
+  private readonly deleteDuplicateRunCandidatesStatement;
+  private readonly moveRunCandidatesStatement;
+  private readonly deleteCandidateStatement;
+  private readonly deleteNoticeStatement;
+  private readonly recordSeedResultStatement;
+  private readonly recordRunCandidateStatement;
+  private readonly updateCandidateOutcomeStatement;
+
+  constructor(private readonly connection: SqliteConnection) {
+    this.startStatement = connection.prepare(`
+      INSERT INTO seed_sync_runs (
+        id, profile_id, profile_name, selected_seed_ids_json, started_at, status,
+        selected_seed_count, active_seed_count
+      ) VALUES (
+        @id, @profileId, @profileName, @selectedSeedIdsJson, @startedAt, 'running',
+        @selectedSeedCount, 0
+      )
+    `);
+    this.finishStatement = connection.prepare(`
+      UPDATE seed_sync_runs SET
+        finished_at = @finishedAt, status = @status,
+        selected_seed_count = @selectedSeedCount, active_seed_count = @activeSeedCount,
+        discovered_count = @discoveredCount, candidate_count = @candidateCount,
+        matched_count = @matchedCount, uncertain_count = @uncertainCount,
+        rejected_count = @rejectedCount, authorized_count = @authorizedCount,
+        downloaded_count = @downloadedCount, already_downloaded_count = @alreadyDownloadedCount,
+        pending_authorization_count = @pendingAuthorizationCount,
+        manual_review_count = @manualReviewCount, blocked_count = @blockedCount,
+        failed_count = @failedCount, error_summary = @errorSummary
+      WHERE id = @id
+    `);
+    this.findByIdStatement = connection.prepare(`
+      SELECT id, notice_id, canonical_url, content_sha256, title, url, deadline_date,
+        classification, proposed_action, evidence_json, reasons_json,
+        last_execution_outcome, created_at, updated_at
+      FROM seed_sync_candidates WHERE id = ?
+    `);
+    this.findByUrlStatement = connection.prepare(`
+      SELECT candidate.id, candidate.notice_id, candidate.canonical_url, candidate.content_sha256,
+        candidate.title, candidate.url, candidate.deadline_date, candidate.classification,
+        candidate.proposed_action, candidate.evidence_json, candidate.reasons_json,
+        candidate.last_execution_outcome, candidate.created_at, candidate.updated_at
+      FROM seed_sync_candidate_url_aliases AS alias
+      JOIN seed_sync_candidates AS candidate ON candidate.id = alias.candidate_id
+      WHERE alias.canonical_url = ?
+    `);
+    this.findByHashStatement = connection.prepare(`
+      SELECT id, notice_id, canonical_url, content_sha256, title, url, deadline_date,
+        classification, proposed_action, evidence_json, reasons_json,
+        last_execution_outcome, created_at, updated_at
+      FROM seed_sync_candidates WHERE content_sha256 = ?
+    `);
+    this.upsertCandidateStatement = connection.prepare(`
+      INSERT INTO seed_sync_candidates (
+        id, notice_id, canonical_url, content_sha256, title, url, deadline_date,
+        classification, proposed_action, evidence_json, reasons_json,
+        last_execution_outcome, created_at, updated_at
+      ) VALUES (
+        @id, @noticeId, @canonicalUrl, @contentSha256, @title, @url, @date,
+        @classification, @proposedAction, @evidenceJson, @reasonsJson,
+        'not_downloaded', @recordedAt, @recordedAt
+      ) ON CONFLICT(id) DO UPDATE SET
+        content_sha256 = COALESCE(excluded.content_sha256, seed_sync_candidates.content_sha256),
+        title = excluded.title, url = excluded.url, deadline_date = excluded.deadline_date,
+        classification = excluded.classification, proposed_action = excluded.proposed_action,
+        evidence_json = excluded.evidence_json, reasons_json = excluded.reasons_json,
+        updated_at = excluded.updated_at
+    `);
+    this.upsertUrlAliasStatement = connection.prepare(`
+      INSERT INTO seed_sync_candidate_url_aliases (
+        candidate_id, canonical_url, first_seen_at, last_seen_at
+      ) VALUES (@candidateId, @canonicalUrl, @recordedAt, @recordedAt)
+      ON CONFLICT(canonical_url) DO UPDATE SET
+        candidate_id = excluded.candidate_id,
+        last_seen_at = excluded.last_seen_at
+    `);
+    this.upsertSourceStatement = connection.prepare(`
+      INSERT INTO seed_sync_candidate_sources (
+        candidate_id, seed_id, seed_name, first_seen_at, last_seen_at
+      ) VALUES (@candidateId, @seedId, @seedName, @recordedAt, @recordedAt)
+      ON CONFLICT(candidate_id, seed_id) DO UPDATE SET
+        seed_name = excluded.seed_name, last_seen_at = excluded.last_seen_at
+    `);
+    this.listSourcesStatement = connection.prepare(`
+      SELECT seed_id, seed_name FROM seed_sync_candidate_sources
+      WHERE candidate_id = ? ORDER BY seed_id
+    `);
+    this.mergeSourcesStatement = connection.prepare(`
+      INSERT INTO seed_sync_candidate_sources (
+        candidate_id, seed_id, seed_name, first_seen_at, last_seen_at
+      )
+      SELECT @survivorId, seed_id, seed_name, first_seen_at, last_seen_at
+      FROM seed_sync_candidate_sources
+      WHERE candidate_id = @redundantId
+      ON CONFLICT(candidate_id, seed_id) DO UPDATE SET
+        seed_name = excluded.seed_name,
+        first_seen_at = MIN(seed_sync_candidate_sources.first_seen_at, excluded.first_seen_at),
+        last_seen_at = MAX(seed_sync_candidate_sources.last_seen_at, excluded.last_seen_at)
+    `);
+    this.upsertDocumentSourceStatement = connection.prepare(`
+      INSERT INTO seed_sync_candidate_document_sources (
+        candidate_id, canonical_url, seed_id, seed_name, first_seen_at, last_seen_at
+      ) VALUES (
+        @candidateId, @canonicalUrl, @seedId, @seedName, @recordedAt, @recordedAt
+      ) ON CONFLICT(candidate_id, canonical_url, seed_id) DO UPDATE SET
+        seed_name = excluded.seed_name,
+        last_seen_at = excluded.last_seen_at
+    `);
+    this.mergeDocumentSourcesStatement = connection.prepare(`
+      INSERT INTO seed_sync_candidate_document_sources (
+        candidate_id, canonical_url, seed_id, seed_name, first_seen_at, last_seen_at
+      )
+      SELECT @survivorId, canonical_url, seed_id, seed_name, first_seen_at, last_seen_at
+      FROM seed_sync_candidate_document_sources
+      WHERE candidate_id = @redundantId
+      ON CONFLICT(candidate_id, canonical_url, seed_id) DO UPDATE SET
+        seed_name = excluded.seed_name,
+        first_seen_at = MIN(
+          seed_sync_candidate_document_sources.first_seen_at,
+          excluded.first_seen_at
+        ),
+        last_seen_at = MAX(
+          seed_sync_candidate_document_sources.last_seen_at,
+          excluded.last_seen_at
+        )
+    `);
+    this.mergeUrlAliasesStatement = connection.prepare(`
+      UPDATE seed_sync_candidate_url_aliases
+      SET candidate_id = @survivorId
+      WHERE candidate_id = @redundantId
+    `);
+    this.updateContentHashStatement = connection.prepare(`
+      UPDATE seed_sync_candidates SET content_sha256 = ?, updated_at = ? WHERE id = ?
+    `);
+    this.listDocumentsForNoticeStatement = connection.prepare(`
+      SELECT id, origin_url, content_sha256, file_path, status
+      FROM documents WHERE notice_id = ?
+    `);
+    this.findDocumentByHashStatement = connection.prepare(`
+      SELECT id, file_path, status FROM documents
+      WHERE notice_id = ? AND content_sha256 = ?
+      LIMIT 1
+    `);
+    this.findDownloadedDocumentByOriginStatement = connection.prepare(`
+      SELECT id FROM documents
+      WHERE notice_id = ? AND origin_url = ? AND status = 'downloaded'
+      LIMIT 1
+    `);
+    this.deleteIncompleteDocumentsByOriginStatement = connection.prepare(`
+      DELETE FROM documents
+      WHERE notice_id = ? AND origin_url = ? AND status <> 'downloaded'
+    `);
+    this.moveDocumentStatement = connection.prepare(
+      'UPDATE documents SET notice_id = ? WHERE id = ?',
+    );
+    this.deleteDocumentStatement = connection.prepare('DELETE FROM documents WHERE id = ?');
+    this.hasDownloadedDocumentStatement = connection.prepare(`
+      SELECT 1 FROM documents
+      WHERE notice_id = ? AND content_sha256 = ? AND status = 'downloaded'
+      LIMIT 1
+    `);
+    this.deleteDuplicateRunCandidatesStatement = connection.prepare(`
+      DELETE FROM seed_sync_run_candidates AS redundant
+      WHERE redundant.candidate_id = @redundantId
+        AND EXISTS (
+          SELECT 1 FROM seed_sync_run_candidates AS survivor
+          WHERE survivor.run_id = redundant.run_id AND survivor.candidate_id = @survivorId
+        )
+    `);
+    this.moveRunCandidatesStatement = connection.prepare(
+      'UPDATE seed_sync_run_candidates SET candidate_id = ? WHERE candidate_id = ?',
+    );
+    this.deleteCandidateStatement = connection.prepare(
+      'DELETE FROM seed_sync_candidates WHERE id = ?',
+    );
+    this.deleteNoticeStatement = connection.prepare('DELETE FROM notices WHERE id = ?');
+    this.recordSeedResultStatement = connection.prepare(`
+      INSERT INTO seed_sync_run_seeds (
+        run_id, seed_id, state, status, discovered_count, error_code, error_detail, recorded_at
+      ) VALUES (
+        @runId, @seedId, @state, @status, @discoveredCount, @errorCode, @errorDetail, @recordedAt
+      ) ON CONFLICT(run_id, seed_id) DO UPDATE SET
+        state = excluded.state, status = excluded.status, discovered_count = excluded.discovered_count,
+        error_code = excluded.error_code, error_detail = excluded.error_detail,
+        recorded_at = excluded.recorded_at
+    `);
+    this.recordRunCandidateStatement = connection.prepare(`
+      INSERT INTO seed_sync_run_candidates (
+        run_id, candidate_id, classification, proposed_action, execution_outcome, document_url,
+        evidence_json, reasons_json, failure_code, failure_detail, recorded_at
+      ) VALUES (
+        @runId, @candidateId, @classification, @proposedAction, @outcome, @documentUrl,
+        @evidenceJson, @reasonsJson, @failureCode, @failureDetail, @recordedAt
+      ) ON CONFLICT(run_id, candidate_id) DO UPDATE SET
+        classification = excluded.classification, proposed_action = excluded.proposed_action,
+        execution_outcome = excluded.execution_outcome, document_url = excluded.document_url,
+        evidence_json = excluded.evidence_json, reasons_json = excluded.reasons_json,
+        failure_code = excluded.failure_code, failure_detail = excluded.failure_detail,
+        recorded_at = excluded.recorded_at
+    `);
+    this.updateCandidateOutcomeStatement = connection.prepare(`
+      UPDATE seed_sync_candidates SET last_execution_outcome = ?, updated_at = ? WHERE id = ?
+    `);
+  }
+
+  start(input: SeedSyncRunStartInput): string {
+    const id = randomUUID();
+    this.startStatement.run({
+      id,
+      ...input,
+      selectedSeedIdsJson: JSON.stringify([...input.selectedSeedIds].sort()),
+      selectedSeedCount: input.selectedSeedIds.length,
+    });
+    return id;
+  }
+
+  finish(input: SeedSyncRunFinishInput): void {
+    this.finishStatement.run({
+      id: input.id,
+      status: input.status,
+      finishedAt: input.finishedAt,
+      ...input.counters,
+      errorSummary: input.errorSummary,
+    });
+  }
+
+  findCandidate(
+    canonicalUrl: string,
+    contentSha256: string | null,
+  ): StoredSeedSyncCandidate | undefined {
+    const byUrl = this.findByUrlStatement.get(canonicalUrl) as SeedSyncCandidateRow | undefined;
+    const byHash =
+      contentSha256 === null
+        ? undefined
+        : (this.findByHashStatement.get(contentSha256) as SeedSyncCandidateRow | undefined);
+    // A known content hash is the stronger cross-source identity. This also
+    // prevents a new URL for already-known content from becoming a second item.
+    return byHash === undefined ? this.toStoredCandidate(byUrl) : this.toStoredCandidate(byHash);
+  }
+
+  upsertCandidate(input: SeedSyncCandidateUpsertInput): StoredSeedSyncCandidate {
+    const { candidate } = input;
+    const candidateId = this.connection.transaction(() => {
+      const byUrl = this.findByUrlStatement.get(candidate.canonicalUrl) as
+        | SeedSyncCandidateRow
+        | undefined;
+      const byHash =
+        candidate.contentHash === null
+          ? undefined
+          : (this.findByHashStatement.get(candidate.contentHash) as
+              | SeedSyncCandidateRow
+              | undefined);
+      const survivor = byHash ?? byUrl;
+      if (byHash !== undefined && byUrl !== undefined && byHash.id !== byUrl.id) {
+        this.mergeCandidates(byHash, byUrl);
+      }
+      const id = survivor?.id ?? input.id;
+      const noticeId = survivor?.notice_id ?? input.noticeId;
+      this.upsertCandidateStatement.run({
+        id,
+        noticeId,
+        canonicalUrl: candidate.canonicalUrl,
+        contentSha256: candidate.contentHash,
+        title: candidate.title,
+        url: candidate.url,
+        date: candidate.date,
+        classification: candidate.classification,
+        proposedAction: candidate.proposedAction,
+        evidenceJson: JSON.stringify(candidate.evidence),
+        reasonsJson: JSON.stringify(candidate.reasons),
+        recordedAt: input.recordedAt,
+      });
+      this.upsertUrlAliasStatement.run({
+        candidateId: id,
+        canonicalUrl: candidate.canonicalUrl,
+        recordedAt: input.recordedAt,
+      });
+      for (const source of candidate.sourceSeeds) {
+        this.upsertSourceStatement.run({
+          candidateId: id,
+          seedId: source.id,
+          seedName: source.name,
+          recordedAt: input.recordedAt,
+        });
+      }
+      for (const document of candidate.documents) {
+        for (const source of document.sourceSeeds) {
+          this.upsertDocumentSourceStatement.run({
+            candidateId: id,
+            canonicalUrl: document.canonicalUrl,
+            seedId: source.id,
+            seedName: source.name,
+            recordedAt: input.recordedAt,
+          });
+        }
+      }
+      return id;
+    })();
+    return this.toStoredCandidate(this.findByIdStatement.get(candidateId) as SeedSyncCandidateRow)!;
+  }
+
+  reconcileDownloadedCandidate(
+    candidateId: string,
+    contentSha256: string,
+    updatedAt: string,
+  ): SeedSyncCandidateReconciliation {
+    return this.connection.transaction(() => {
+      const current = this.findByIdStatement.get(candidateId) as SeedSyncCandidateRow | undefined;
+      if (current === undefined) throw new Error(`Seed candidate not found: ${candidateId}`);
+      const normalizedHash = contentSha256.toLowerCase();
+      const equivalent = this.findByHashStatement.get(normalizedHash) as
+        | SeedSyncCandidateRow
+        | undefined;
+      if (equivalent === undefined || equivalent.id === current.id) {
+        this.updateContentHashStatement.run(normalizedHash, updatedAt, current.id);
+        return {
+          candidate: this.toStoredCandidate(
+            this.findByIdStatement.get(current.id) as SeedSyncCandidateRow,
+          )!,
+          hadDownloadedDocument: false,
+          discardedFilePaths: [],
+        };
+      }
+
+      const hadDownloadedDocument =
+        this.hasDownloadedDocumentStatement.get(equivalent.notice_id, normalizedHash) !== undefined;
+      const discardedFilePaths = this.mergeCandidates(equivalent, current);
+      return {
+        candidate: this.toStoredCandidate(
+          this.findByIdStatement.get(equivalent.id) as SeedSyncCandidateRow,
+        )!,
+        hadDownloadedDocument,
+        discardedFilePaths,
+      };
+    })();
+  }
+
+  /*
+   * Legacy direct-hash update deliberately disabled: a discovered hash must
+   * always go through reconcileDownloadedCandidate() to merge URL identities.
+  setCandidateContentHash(candidateId: string, contentSha256: string, updatedAt: string): void {
+    if (
+      this.updateContentHashStatement.run(contentSha256.toLowerCase(), updatedAt, candidateId)
+        .changes !== 1
+    ) {
+      throw new Error(`Candidato de semente nÃ£o encontrado: ${candidateId}`);
+    }
+  }
+  */
+
+  recordSeedResult(input: SeedSyncSeedResultInput): void {
+    this.recordSeedResultStatement.run(input);
+  }
+
+  recordRunCandidate(input: SeedSyncRunCandidateInput): void {
+    this.connection.transaction(() => {
+      this.recordRunCandidateStatement.run({
+        ...input,
+        classification: input.candidate.classification,
+        proposedAction: input.candidate.proposedAction,
+        evidenceJson: JSON.stringify(input.candidate.evidence),
+        reasonsJson: JSON.stringify(input.candidate.reasons),
+      });
+      this.updateCandidateOutcomeStatement.run(input.outcome, input.recordedAt, input.candidateId);
+    })();
+  }
+
+  private toStoredCandidate(
+    row: SeedSyncCandidateRow | undefined,
+  ): StoredSeedSyncCandidate | undefined {
+    if (row === undefined) return undefined;
+    const sources = this.listSourcesStatement.all(row.id) as SeedSyncCandidateSourceRow[];
+    return {
+      id: row.id,
+      noticeId: row.notice_id,
+      canonicalUrl: row.canonical_url,
+      contentSha256: row.content_sha256,
+      title: row.title,
+      url: row.url,
+      date: row.deadline_date,
+      classification: row.classification,
+      proposedAction: row.proposed_action,
+      evidence: JSON.parse(row.evidence_json) as StoredSeedSyncCandidate['evidence'],
+      reasons: JSON.parse(row.reasons_json) as string[],
+      sourceSeedIds: sources.map((source) => source.seed_id),
+      sourceSeedNames: sources.map((source) => source.seed_name),
+      lastExecutionOutcome: row.last_execution_outcome,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  /** Moves database identity, source provenance and documents atomically. */
+  private mergeCandidates(
+    survivor: SeedSyncCandidateRow,
+    redundant: SeedSyncCandidateRow,
+  ): string[] {
+    if (survivor.id === redundant.id) return [];
+    this.mergeSourcesStatement.run({ survivorId: survivor.id, redundantId: redundant.id });
+    this.mergeDocumentSourcesStatement.run({ survivorId: survivor.id, redundantId: redundant.id });
+    this.mergeUrlAliasesStatement.run({ survivorId: survivor.id, redundantId: redundant.id });
+
+    const discardedFilePaths: string[] = [];
+    const documents = this.listDocumentsForNoticeStatement.all(redundant.notice_id) as Array<{
+      id: string;
+      origin_url: string | null;
+      content_sha256: string | null;
+      file_path: string | null;
+      status: DocumentInput['status'];
+    }>;
+    for (const document of documents) {
+      const sameHash =
+        document.content_sha256 === null
+          ? undefined
+          : (this.findDocumentByHashStatement.get(survivor.notice_id, document.content_sha256) as
+              | { id: string; file_path: string | null; status: DocumentInput['status'] }
+              | undefined);
+      if (sameHash !== undefined) {
+        if (sameHash.status !== 'downloaded' && document.status === 'downloaded') {
+          this.deleteDocumentStatement.run(sameHash.id);
+          this.moveDocumentStatement.run(survivor.notice_id, document.id);
+        } else {
+          if (
+            document.status === 'downloaded' &&
+            document.file_path !== null &&
+            document.file_path !== sameHash.file_path
+          ) {
+            discardedFilePaths.push(document.file_path);
+          }
+          this.deleteDocumentStatement.run(document.id);
+        }
+        continue;
+      }
+
+      if (document.status === 'downloaded') {
+        // A completed file supersedes only incomplete observations of the
+        // same origin. Distinct downloaded hashes remain document revisions.
+        if (document.origin_url !== null) {
+          this.deleteIncompleteDocumentsByOriginStatement.run(
+            survivor.notice_id,
+            document.origin_url,
+          );
+        }
+        this.moveDocumentStatement.run(survivor.notice_id, document.id);
+        continue;
+      }
+
+      const downloadedAtOrigin =
+        document.origin_url === null
+          ? undefined
+          : this.findDownloadedDocumentByOriginStatement.get(
+              survivor.notice_id,
+              document.origin_url,
+            );
+      if (downloadedAtOrigin !== undefined) {
+        this.deleteDocumentStatement.run(document.id);
+      } else {
+        this.moveDocumentStatement.run(survivor.notice_id, document.id);
+      }
+    }
+
+    this.deleteDuplicateRunCandidatesStatement.run({
+      survivorId: survivor.id,
+      redundantId: redundant.id,
+    });
+    this.moveRunCandidatesStatement.run(survivor.id, redundant.id);
+    this.deleteCandidateStatement.run(redundant.id);
+    this.deleteNoticeStatement.run(redundant.notice_id);
+    return discardedFilePaths;
+  }
 }
 
 export class SqliteAccessPolicyAuditRepository implements AccessPolicyAuditRepository {

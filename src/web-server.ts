@@ -135,6 +135,26 @@ async function route(
         ),
       );
     }
+    if (request.method === 'GET' && /^\/api\/seeds\/[^/]+\/automation-status$/.test(url.pathname)) {
+      const seedId = decodeURIComponent(url.pathname.split('/')[3]!);
+      const profileName = url.searchParams.get('profileName');
+      if (profileName === null || profileName.trim() === '') {
+        throw new Error('profileName Ã© obrigatÃ³rio.');
+      }
+      return json(response, 200, app.seedAutomationStatus(seedId, profileName));
+    }
+    if (request.method === 'POST' && url.pathname === '/api/seeds/sync') {
+      assertSameOrigin(request, expectedOrigin);
+      const body = await readBody(request);
+      const seedIds = optionalStringArray(body, 'seedIds');
+      return json(
+        response,
+        200,
+        await app.syncAuthorizedSeeds(requiredString(body, 'profileName'), {
+          ...(seedIds === undefined ? {} : { seedIds }),
+        }),
+      );
+    }
     if (request.method === 'POST' && url.pathname === '/api/actions/sync') {
       assertSameOrigin(request, expectedOrigin);
       const body = await readBody(request);
@@ -193,9 +213,15 @@ function html(response: ServerResponse): void {
       .replace('</header>', '<button id="seedEditor">Editor de sementes</button></header>')
       .replace(
         '<aside id="detail" class="detail"></aside>',
-        `${SEED_EDITOR_PANEL}<aside id="detail" class="detail"></aside>`,
+        `${SEED_EDITOR_PANEL.replace(
+          'A autorização é explícita e registrada, mas ainda não inicia download: o motor de targeting continua em prévia nesta fase.',
+          'A autorização é explícita, vinculada à configuração atual e revogada por edição ou rollback. Use a execução autorizada abaixo para iniciar uma coleta controlada.',
+        ).replace(
+          '</aside>',
+          `${SEED_SYNC_CONTROLS}</aside>`,
+        )}<aside id="detail" class="detail"></aside>`,
       )
-      .replace('</script></body>', `${SEED_EDITOR_SCRIPT}</script></body>`),
+      .replace('</script></body>', `${SEED_EDITOR_SCRIPT}${SEED_SYNC_SCRIPT}</script></body>`),
   );
 }
 
@@ -241,6 +267,18 @@ function requiredString(body: Record<string, unknown>, key: string): string {
   const value = optionalString(body, key);
   if (value === undefined || value.trim() === '') throw new Error(`${key} é obrigatório.`);
   return value;
+}
+
+function optionalStringArray(body: Record<string, unknown>, key: string): string[] | undefined {
+  const value = body[key];
+  if (value === undefined) return undefined;
+  if (
+    !Array.isArray(value) ||
+    value.some((item) => typeof item !== 'string' || item.trim() === '')
+  ) {
+    throw new Error(`${key} deve ser uma lista de textos nÃ£o vazios.`);
+  }
+  return value.map((item) => item.trim());
 }
 
 function requiredPositiveInteger(body: Record<string, unknown>, key: string): number {
@@ -347,10 +385,12 @@ function errorPayload(error: unknown): {
 }
 
 const SEED_EDITOR_STYLE = String.raw`
-.seed-panel{position:fixed;inset:0 0 0 auto;width:min(720px,100%);background:#fff;box-shadow:-8px 0 30px #0003;overflow:auto;padding:24px;display:none;z-index:2}.seed-panel.show{display:block}.seed-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.seed-grid label{font-size:13px;font-weight:700}.seed-grid input,.seed-grid select{box-sizing:border-box;width:100%;margin-top:4px;padding:8px;border:1px solid #bac6d5;border-radius:7px;font:inherit}.seed-grid .wide{grid-column:1/-1}.seed-panel h3{margin:24px 0 8px}.seed-panel .diagnostic{padding:9px 11px;border-radius:7px;margin:7px 0;background:#e8edf5}.seed-panel .warning{background:#fff3d8;color:#6b4300}.seed-panel .seed-list button,.seed-panel .history button{margin:3px}.seed-panel .warning-box{background:#fff3d8;padding:12px;border-radius:8px;font-size:13px}.seed-panel .hidden{display:none}@media(max-width:760px){.seed-grid{grid-template-columns:1fr}}
+.seed-panel{box-sizing:border-box;position:fixed;inset:0 0 0 auto;width:min(720px,100%);background:#fff;box-shadow:-8px 0 30px #0003;overflow:auto;padding:24px;display:none;z-index:2}.seed-panel.show{display:block}.seed-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.seed-grid label{font-size:13px;font-weight:700}.seed-grid input,.seed-grid select{box-sizing:border-box;width:100%;margin-top:4px;padding:8px;border:1px solid #bac6d5;border-radius:7px;font:inherit}.seed-grid .wide{grid-column:1/-1}.seed-panel h3{margin:24px 0 8px}.seed-panel section>label{display:block;margin:10px 0;font-size:13px;font-weight:700}.seed-panel section>label select{margin-left:6px;padding:6px;border:1px solid #bac6d5;border-radius:7px}.seed-panel section>label input[type=checkbox]{margin:0 8px 0 0;vertical-align:middle}.seed-panel .diagnostic{padding:9px 11px;border-radius:7px;margin:7px 0;background:#e8edf5}.seed-panel .warning{background:#fff3d8;color:#6b4300}.seed-panel .seed-list button,.seed-panel .history button{margin:3px}.seed-panel .warning-box{background:#fff3d8;padding:12px;border-radius:8px;font-size:13px}.seed-panel .hidden{display:none}@media(max-width:760px){.seed-grid{grid-template-columns:1fr}.seed-panel{padding:18px}}
 `;
 
-const SEED_EDITOR_PANEL = String.raw`<aside id="seedPanel" class="seed-panel" aria-label="Editor de sementes"><button id="seedClose" class="close">Fechar</button><h2>Editor guiado de sementes</h2><p class="muted">A prévia usa a política central e nunca baixa documentos. Salvar também não inicia automação.</p><div class="seed-grid"><label>Identificador<input id="seedId" placeholder="programa-exemplo-editais"></label><label>Nome<input id="seedName" placeholder="Editais do programa"></label><label>Tipo<select id="seedType"><option value="listing_page">Página de listagem</option><option value="api">API JSON</option><option value="rss">RSS/Atom</option><option value="sitemap">Sitemap XML</option></select></label><label>Hosts permitidos<input id="seedHosts" placeholder="editais.exemplo.edu.br"></label><label class="wide"><span id="seedEndpointLabel">URL inicial</span><input id="seedEndpoint" placeholder="https://editais.exemplo.edu.br/abertos"></label><div id="seedListingFields" class="seed-grid wide"><label>Seletor do item<input id="seedItem" value=".opportunity"></label><label>Seletor do título<input id="seedTitle" value=".title"></label><label>Seletor do link de detalhe<input id="seedDetail" value=".detail"></label><label>Seletor da data (opcional)<input id="seedDate" value=".deadline"></label><label class="wide">Seletor de documentos (opcional)<input id="seedDocuments" value=".document"></label><label>Incluir termos (vírgulas)<input id="seedInclude" placeholder="mestrado, doutorado"></label><label>Excluir termos (vírgulas)<input id="seedExclude" placeholder="resultado, encerrado"></label><label>Páginas máximas<input id="seedMaxPages" type="number" value="1" min="1" max="10"></label><label>Profundidade máxima<input id="seedMaxDepth" type="number" value="0" min="0" max="2"></label></div><label>Intervalo mínimo (ms)<input id="seedInterval" type="number" value="1000" min="0" max="60000"></label><label>Concorrência<input id="seedConcurrency" type="number" value="1" min="1" max="4"></label><label class="wide">Limite de resposta (bytes)<input id="seedBytes" type="number" value="100000" min="1024" max="2000000"></label></div><div class="actions"><button id="seedValidate">Validar</button><button id="seedPreview" class="primary">Testar sem salvar</button><button id="seedSave">Salvar semente</button></div><div id="seedDiagnostics" aria-live="polite"></div><section><h3>Prévia</h3><div id="seedPreviewResult" class="muted">Nenhuma prévia executada.</div></section><section><h3>Sementes salvas</h3><div id="seedList" class="seed-list muted">Abra o editor para carregar.</div></section><section><h3>Histórico e rollback</h3><div id="seedHistory" class="history muted">Selecione uma semente salva.</div></section><section><h3>Downloads automáticos por perfil</h3><div class="warning-box">A autorização é explícita e registrada, mas ainda não inicia download: o motor de targeting continua em prévia nesta fase.</div><label>Perfil<select id="seedProfile"></select></label><label><input id="seedAutomationConfirm" type="checkbox"> Entendo que uma futura automação poderá usar este perfil somente para esta semente.</label><button id="seedApprove">Registrar autorização</button></section></aside>`;
+const SEED_EDITOR_PANEL = String.raw`<aside id="seedPanel" class="seed-panel" aria-label="Editor de sementes"><button id="seedClose" class="close">Fechar</button><h2>Editor guiado de sementes</h2><p class="muted">A prévia usa a política central e nunca baixa documentos. Salvar também não inicia automação.</p><div class="seed-grid"><label>Identificador<input id="seedId" placeholder="programa-exemplo-editais"></label><label>Nome<input id="seedName" placeholder="Editais do programa"></label><label>Tipo<select id="seedType"><option value="listing_page">Página de listagem</option><option value="api">API JSON</option><option value="rss">RSS/Atom</option><option value="sitemap">Sitemap XML</option></select></label><label>Hosts permitidos<input id="seedHosts" placeholder="editais.exemplo.edu.br"></label><label class="wide"><span id="seedEndpointLabel">URL inicial</span><input id="seedEndpoint" placeholder="https://editais.exemplo.edu.br/abertos"></label><div id="seedListingFields" class="seed-grid wide"><label>Seletor do item<input id="seedItem" value=".opportunity"></label><label>Seletor do título<input id="seedTitle" value=".title"></label><label>Seletor do link de detalhe<input id="seedDetail" value=".detail"></label><label>Seletor da data (opcional)<input id="seedDate" value=".deadline"></label><label class="wide">Seletor de documentos (opcional)<input id="seedDocuments" value=".document"></label><label>Incluir termos (vírgulas)<input id="seedInclude" placeholder="mestrado, doutorado"></label><label>Excluir termos (vírgulas)<input id="seedExclude" placeholder="resultado, encerrado"></label><label>Páginas máximas<input id="seedMaxPages" type="number" value="1" min="1" max="10"></label><label>Profundidade máxima<input id="seedMaxDepth" type="number" value="0" min="0" max="2"></label></div><label>Intervalo mínimo (ms)<input id="seedInterval" type="number" value="1000" min="0" max="60000"></label><label>Concorrência<input id="seedConcurrency" type="number" value="1" min="1" max="4"></label><label class="wide">Limite de resposta (bytes)<input id="seedBytes" type="number" value="100000" min="1024" max="2000000"></label></div><div class="actions"><button id="seedValidate">Validar</button><button id="seedPreview" class="primary">Testar sem salvar</button><button id="seedSave">Salvar semente</button></div><div id="seedDiagnostics" aria-live="polite"></div><section><h3>Prévia</h3><div id="seedPreviewResult" class="muted">Nenhuma prévia executada.</div></section><section><h3>Sementes salvas</h3><div id="seedList" class="seed-list muted">Abra o editor para carregar.</div></section><section><h3>Histórico e rollback</h3><div id="seedHistory" class="history muted">Selecione uma semente salva.</div></section><section><h3>Downloads automáticos por perfil</h3><div class="warning-box">A autorização é explícita, vinculada à configuração atual e revogada por edição ou rollback. Use a execução autorizada abaixo para iniciar uma coleta controlada.</div><label>Perfil<select id="seedProfile"></select></label><label><input id="seedAutomationConfirm" type="checkbox"> Entendo que a execução autorizada poderá usar este perfil somente para esta semente.</label><button id="seedApprove">Registrar autorização</button></section></aside>`;
+
+const SEED_SYNC_CONTROLS = String.raw`<section><h3>Execução autorizada</h3><p class="muted">Executa as sementes ativas para o perfil escolhido acima. Só um candidato <code>matched</code>, com um documento inequívoco e autorização ainda válida, pode ser baixado.</p><button id="seedSync" class="primary">Sincronizar sementes autorizadas</button><div id="seedSyncResult" class="muted" aria-live="polite">Selecione um perfil: sementes ativas sem aprovação ficam apenas em prévia; sementes pausadas ou bloqueadas não são executadas.</div></section>`;
 
 const SEED_EDITOR_SCRIPT = String.raw`
 const seedEditorButton=$('seedEditor');
@@ -378,10 +418,46 @@ seedEditorButton.onclick=()=>{seedPanel.className='seed-panel show';updateSeedTy
 }
 `;
 
+const SEED_SYNC_SCRIPT = String.raw`
+const authorizedSeedSyncButton=$('seedSync');
+if(authorizedSeedSyncButton){
+async function refreshSeedAutomationSummary(){
+  const profileName=$('seedProfile').value,box=$('seedSyncResult');
+  if(profileName===''){box.textContent='Crie ou selecione um perfil para verificar autorizações.';return;}
+  try{
+    const seeds=await fetch('/api/seeds').then(response=>response.json());
+    const states=await Promise.all(seeds.map(async seed=>{
+      if(seed.state==='paused')return seed.definition.name+': pausada (não será executada).';
+      if(seed.state==='blocked_by_robots')return seed.definition.name+': bloqueada por robots.txt (não será executada).';
+      if(seed.state!=='active')return seed.definition.name+': '+seed.state+' (somente prévia indisponível para execução).';
+      const status=await fetch('/api/seeds/'+encodeURIComponent(seed.definition.id)+'/automation-status?profileName='+encodeURIComponent(profileName)).then(response=>response.json());
+      return seed.definition.name+(status.authorized?': autorizada para este perfil.':': apenas em prévia; autorização pendente.');
+    }));
+    box.textContent=states.join(' ');
+  }catch{box.textContent='Não foi possível carregar o estado de autorização das sementes.';}
+}
+authorizedSeedSyncButton.onclick=async()=>{
+  const profileName=$('seedProfile').value,box=$('seedSyncResult');
+  if(profileName===''){addText(box,'Escolha um perfil salvo antes de sincronizar.');return;}
+  if(!window.confirm('Executar somente as sementes autorizadas para este perfil?'))return;
+  box.textContent='Executando com a política de acesso e robots.txt…';
+  try{
+    const response=await fetch('/api/seeds/sync',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({profileName})}),result=await response.json();
+    if(!response.ok)throw Error(result.error||'Falha na sincronização autorizada.');
+    box.textContent='Status: '+result.status+' · candidatos: '+result.counters.candidateCount+' · baixados: '+result.counters.downloadedCount+' · pendentes de autorização: '+result.counters.pendingAuthorizationCount+' · bloqueados: '+result.counters.blockedCount+' · falhas: '+result.counters.failedCount;
+  }catch(error){
+    box.textContent='Falha: '+(error instanceof Error?error.message:'operação não concluída.');
+  }
+}
+$('seedProfile').onchange=()=>void refreshSeedAutomationSummary();
+seedEditorButton?.addEventListener('click',()=>setTimeout(()=>void refreshSeedAutomationSummary(),0));
+}
+`;
+
 const PAGE = String.raw`<!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Concursos locais</title><style nonce="__CSP_NONCE__">
-:root{font-family:system-ui,sans-serif;color:#172033;background:#f5f7fb}body{margin:0}.top{background:#14253d;color:#fff;padding:22px max(24px,calc((100% - 1280px)/2));display:flex;gap:16px;align-items:center}.top h1{font-size:22px;margin:0;flex:1}button,.btn{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer}.primary{background:#42d3a1;color:#063}.shell{max-width:1280px;margin:0 auto;padding:24px;display:grid;grid-template-columns:250px 1fr;gap:22px}.card{background:#fff;border:1px solid #dde3ec;border-radius:12px;padding:16px;box-shadow:0 2px 8px #1b2a4120}.filters label{display:block;font-size:13px;font-weight:700;margin:14px 0 5px}.filters input{box-sizing:border-box;width:100%;padding:9px;border:1px solid #bac6d5;border-radius:7px}.filters button{margin-top:16px;width:100%;background:#e8edf5}.table{width:100%;border-collapse:collapse}.table th,.table td{text-align:left;padding:13px 9px;border-bottom:1px solid #e7ebf0;font-size:14px}.table tr{cursor:pointer}.table tr:hover{background:#f1f7ff}.pill{border-radius:20px;padding:4px 8px;font-size:12px;font-weight:700;background:#e8edf5}.open{background:#d9f7e9;color:#17633d}.muted{color:#667085}.progress{display:none;position:fixed;inset:0;background:#10243c99;place-items:center}.progress.show{display:grid}.progress .card{width:min(420px,90vw)}progress{width:100%}.detail{position:fixed;inset:0 0 0 auto;width:min(650px,100%);background:#fff;box-shadow:-8px 0 30px #0003;overflow:auto;padding:24px;display:none}.detail.show{display:block}.close{float:right}.tags span{display:inline-block;margin:3px;padding:4px 7px;background:#e9efff;border-radius:14px;font-size:12px}pre{white-space:pre-wrap;background:#f6f8fb;padding:12px;border-radius:8px;max-height:260px;overflow:auto}.error{color:#a11}.actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:760px){.shell{grid-template-columns:1fr;padding:14px}.table th:nth-child(4),.table td:nth-child(4){display:none}}
+:root{font-family:system-ui,sans-serif;color:#172033;background:#f5f7fb}body{margin:0}.top{background:#14253d;color:#fff;padding:22px max(24px,calc((100% - 1280px)/2));display:flex;gap:16px;align-items:center}.top h1{font-size:22px;margin:0;flex:1}button,.btn{border:0;border-radius:8px;padding:10px 14px;font-weight:700;cursor:pointer}.primary{background:#42d3a1;color:#063}.shell{max-width:1280px;margin:0 auto;padding:24px;display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px}.card{background:#fff;border:1px solid #dde3ec;border-radius:12px;padding:16px;box-shadow:0 2px 8px #1b2a4120}.filters label{display:block;font-size:13px;font-weight:700;margin:14px 0 5px}.filters input{box-sizing:border-box;width:100%;padding:9px;border:1px solid #bac6d5;border-radius:7px}.filters input[type=checkbox]{width:auto;padding:0;margin:0 8px 0 0;vertical-align:middle}.filters button{margin-top:16px;width:100%;background:#e8edf5}.table{width:100%;border-collapse:collapse}.table th,.table td{text-align:left;padding:13px 9px;border-bottom:1px solid #e7ebf0;font-size:14px;overflow-wrap:anywhere}.table tr{cursor:pointer}.table tr:hover{background:#f1f7ff}.pill{border-radius:20px;padding:4px 8px;font-size:12px;font-weight:700;background:#e8edf5}.open{background:#d9f7e9;color:#17633d}.muted{color:#667085}.progress{display:none;position:fixed;inset:0;background:#10243c99;place-items:center}.progress.show{display:grid}.progress .card{width:min(420px,90vw)}progress{width:100%}.detail{box-sizing:border-box;position:fixed;inset:0 0 0 auto;width:min(650px,100%);background:#fff;box-shadow:-8px 0 30px #0003;overflow:auto;padding:24px;display:none}.detail.show{display:block}.close{float:right}.tags span{display:inline-block;margin:3px;padding:4px 7px;background:#e9efff;border-radius:14px;font-size:12px}pre{white-space:pre-wrap;background:#f6f8fb;padding:12px;border-radius:8px;max-height:260px;overflow:auto}.error{color:#a11}.actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:760px){.top{padding:16px 14px;gap:8px;flex-wrap:wrap}.top h1{flex-basis:100%;font-size:20px}.top button{flex:1 1 auto;padding:9px 10px}.shell{grid-template-columns:1fr;padding:14px}.table{table-layout:fixed}.table th,.table td{padding:11px 7px}.table th:nth-child(1){width:44%}.table th:nth-child(2){width:10%}.table th:nth-child(3){width:19%}.table th:nth-child(5){width:27%}.table th:nth-child(4),.table td:nth-child(4){display:none}.detail{padding:18px}}
 </style><body><header class="top"><h1>Concursos públicos</h1><button id="sync" class="primary">Sincronizar</button><button id="retry">Tentar novamente</button></header><main class="shell"><aside class="card filters"><strong>Filtros</strong><label>Busca</label><input id="q" placeholder="Título, órgão ou cargo"><label>UF</label><input id="uf" maxlength="2" placeholder="SP"><label><input id="open" type="checkbox"> Inscrições abertas</label><label><input id="pdf" type="checkbox"> Com PDF local</label><button id="apply">Aplicar filtros</button></aside><section class="card"><div id="summary" class="muted">Carregando…</div><table class="table"><thead><tr><th>Concurso</th><th>UF</th><th>Prazo</th><th>Inscrições</th><th>Download</th></tr></thead><tbody id="rows"></tbody></table></section></main><aside id="detail" class="detail"></aside><div id="progress" class="progress"><div class="card"><strong id="progressText">Executando…</strong><progress aria-label="Operação em andamento"></progress></div></div><script nonce="__CSP_NONCE__">
 const $=id=>document.getElementById(id);const text=v=>String(v??'—');const safeUrl=v=>{try{const u=new URL(v);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}};
 function addText(parent,value){parent.append(document.createTextNode(text(value)))}function td(row,value){const cell=document.createElement('td');addText(cell,value);row.append(cell);return cell}function error(message){$('summary').textContent=message;$('rows').replaceChildren();const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=5;cell.className='error';addText(cell,message);row.append(cell);$('rows').append(row)}
